@@ -69,8 +69,8 @@ class SubscriptionEntitlementService
                 return $existing;
             }
 
-            $startsAt = Carbon::parse($invoice->billing_period_start)->startOfDay();
-            $endsAt = Carbon::parse($invoice->billing_period_end)->endOfDay();
+            $startsAt = Carbon::parse($invoice->billing_period_start);
+            $endsAt = Carbon::parse($invoice->billing_period_end);
 
             try {
                 $entitlement = SubscriptionEntitlement::query()->create([
@@ -96,12 +96,7 @@ class SubscriptionEntitlementService
             // Synchronize subscription lifecycle and authoritative renews_at
             $subscription = $invoice->subscription;
             if ($subscription !== null) {
-                $subscription->plan_id = $invoice->plan_id;
-                $subscription->status = SubscriptionStatus::Active;
-                $subscription->trial_ends_at = null;
-                $subscription->ends_at = null;
-                $subscription->renews_at = Carbon::parse($invoice->billing_period_end)->startOfDay();
-                $subscription->save();
+                $this->updateSubscriptionSummary($subscription, $entitlement);
             }
 
             SubscriptionEntitlementGranted::dispatch($entitlement);
@@ -113,6 +108,7 @@ class SubscriptionEntitlementService
     /**
      * Grant administrative complimentary entitlement (e.g. support or operator comp).
      * Explicitly recorded with source='admin' and invoice_id=null.
+     * Idempotent: repeated calls for the same subscription and period return existing entitlement.
      */
     public function grantAdminComplimentary(
         Organization $organization,
@@ -134,32 +130,117 @@ class SubscriptionEntitlementService
         $start = $startsAt ? Carbon::instance($startsAt) : now();
         $end = $endsAt ? Carbon::instance($endsAt) : $plan->periodEndFrom($start);
 
-        return DB::transaction(function () use ($organization, $subscription, $plan, $start, $end, $reason): SubscriptionEntitlement {
-            $entitlement = SubscriptionEntitlement::query()->create([
-                'organization_id' => $organization->id,
-                'subscription_id' => $subscription->id,
-                'invoice_id' => null,
-                'plan_id' => $plan->id,
-                'starts_at' => $start,
-                'ends_at' => $end,
-                'granted_at' => now(),
-                'source' => SubscriptionEntitlement::SOURCE_ADMIN,
-                'metadata' => [
-                    'reason' => $reason ?? 'admin_assignment',
-                ],
-            ]);
+        // Idempotency check 1: before entering transaction
+        $existing = SubscriptionEntitlement::query()
+            ->where('subscription_id', $subscription->id)
+            ->where('source', SubscriptionEntitlement::SOURCE_ADMIN)
+            ->whereNull('revoked_at')
+            ->where('plan_id', $plan->id)
+            ->where('starts_at', $start)
+            ->where('ends_at', $end)
+            ->first();
 
-            $subscription->plan_id = $plan->id;
-            $subscription->status = SubscriptionStatus::Active;
-            $subscription->trial_ends_at = null;
-            $subscription->ends_at = null;
-            $subscription->renews_at = $end;
-            $subscription->save();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($organization, $subscription, $plan, $start, $end, $reason): SubscriptionEntitlement {
+            // Idempotency check 2: inside transaction lock
+            $existing = SubscriptionEntitlement::query()
+                ->where('subscription_id', $subscription->id)
+                ->where('source', SubscriptionEntitlement::SOURCE_ADMIN)
+                ->whereNull('revoked_at')
+                ->where('plan_id', $plan->id)
+                ->where('starts_at', $start)
+                ->where('ends_at', $end)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            try {
+                $entitlement = SubscriptionEntitlement::query()->create([
+                    'organization_id' => $organization->id,
+                    'subscription_id' => $subscription->id,
+                    'invoice_id' => null,
+                    'plan_id' => $plan->id,
+                    'starts_at' => $start,
+                    'ends_at' => $end,
+                    'granted_at' => now(),
+                    'source' => SubscriptionEntitlement::SOURCE_ADMIN,
+                    'metadata' => [
+                        'reason' => $reason ?? 'admin_assignment',
+                    ],
+                ]);
+            } catch (UniqueConstraintViolationException $e) {
+                return SubscriptionEntitlement::query()
+                    ->where('subscription_id', $subscription->id)
+                    ->where('source', SubscriptionEntitlement::SOURCE_ADMIN)
+                    ->whereNull('revoked_at')
+                    ->where('starts_at', $start)
+                    ->where('ends_at', $end)
+                    ->firstOrFail();
+            }
+
+            $this->updateSubscriptionSummary($subscription, $entitlement);
 
             SubscriptionEntitlementGranted::dispatch($entitlement);
 
             return $entitlement;
         }, 5);
+    }
+
+    /**
+     * Advance subscription summary mutable fields strictly when the given entitlement
+     * is authoritative for the current or newest subscription period.
+     *
+     * Invariants:
+     * - Never move renews_at backwards.
+     * - Never regress plan_id from an older historical entitlement.
+     * - Only mark status = Active when entitlement is current or future.
+     */
+    public function updateSubscriptionSummary(Subscription $subscription, SubscriptionEntitlement $newEntitlement): void
+    {
+        $latestEntitlement = $subscription->entitlements()
+            ->whereNull('revoked_at')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($latestEntitlement === null) {
+            $latestEntitlement = $newEntitlement;
+        }
+
+        // Authoritative only if it is the latest recorded entitlement AND not older than current renews_at
+        $isAuthoritative = ($latestEntitlement->id === $newEntitlement->id)
+            && ($subscription->renews_at === null || $newEntitlement->ends_at->gte($subscription->renews_at));
+
+        if ($isAuthoritative) {
+            // Never move renews_at backwards
+            if ($subscription->renews_at === null || $newEntitlement->ends_at->gte($subscription->renews_at)) {
+                $subscription->renews_at = $newEntitlement->ends_at->copy();
+            }
+
+            $subscription->plan_id = $newEntitlement->plan_id;
+
+            if ($newEntitlement->isCurrent() || $newEntitlement->ends_at->isFuture()) {
+                $subscription->status = SubscriptionStatus::Active;
+                $subscription->trial_ends_at = null;
+                $subscription->ends_at = null;
+            }
+        } else {
+            // Historical settlement:
+            // Do NOT regress plan_id.
+            // Do NOT move renews_at backwards.
+            // Only set Active if this historical entitlement happens to be current right now.
+            if ($newEntitlement->isCurrent() && ! $subscription->status->allowsBroadcast()) {
+                $subscription->status = SubscriptionStatus::Active;
+            }
+        }
+
+        $subscription->save();
     }
 
     public function revoke(SubscriptionEntitlement $entitlement, ?string $reason = null): SubscriptionEntitlement

@@ -86,8 +86,8 @@ class Invoice extends Model
     protected function casts(): array
     {
         return [
-            'billing_period_start' => 'date',
-            'billing_period_end' => 'date',
+            'billing_period_start' => 'datetime',
+            'billing_period_end' => 'datetime',
             'subtotal' => 'integer',
             'discount_total' => 'integer',
             'tax_total' => 'integer',

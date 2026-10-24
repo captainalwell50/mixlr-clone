@@ -194,7 +194,7 @@ class InvoiceEnginePhase4Test extends TestCase
         $this->assertNotNull($entitlement);
 
         $this->assertSame('2026-10-24 00:00:00', $entitlement->starts_at->toDateTimeString());
-        $this->assertSame('2026-11-23 23:59:59', $entitlement->ends_at->toDateTimeString());
+        $this->assertSame('2026-11-23 00:00:00', $entitlement->ends_at->toDateTimeString());
     }
 
     /**
@@ -365,7 +365,7 @@ class InvoiceEnginePhase4Test extends TestCase
 
         // Exact invoice dates: no extra days or periods
         $this->assertSame('2026-10-24 00:00:00', $entitlement->starts_at->toDateTimeString());
-        $this->assertSame('2026-11-23 23:59:59', $entitlement->ends_at->toDateTimeString());
+        $this->assertSame('2026-11-23 00:00:00', $entitlement->ends_at->toDateTimeString());
         $this->assertSame(300000, $payment->unallocatedAmount());
     }
 
@@ -463,7 +463,7 @@ class InvoiceEnginePhase4Test extends TestCase
         $this->assertSame(2, SubscriptionEntitlement::query()->count());
         $ent2 = SubscriptionEntitlement::query()->where('invoice_id', $inv2->id)->first();
         $this->assertSame('2026-11-24 00:00:00', $ent2->starts_at->toDateTimeString());
-        $this->assertSame('2026-12-23 23:59:59', $ent2->ends_at->toDateTimeString());
+        $this->assertSame('2026-12-23 00:00:00', $ent2->ends_at->toDateTimeString());
         $this->assertSame('2026-12-23', $sub->fresh()->renews_at->toDateString());
     }
 
@@ -519,7 +519,7 @@ class InvoiceEnginePhase4Test extends TestCase
         $this->assertSame(1, SubscriptionEntitlement::query()->where('invoice_id', $inv->id)->count());
         $ent = SubscriptionEntitlement::query()->where('invoice_id', $inv->id)->first();
         $this->assertSame('2026-08-01 00:00:00', $ent->starts_at->toDateTimeString());
-        $this->assertSame('2026-08-31 23:59:59', $ent->ends_at->toDateTimeString());
+        $this->assertSame('2026-08-31 00:00:00', $ent->ends_at->toDateTimeString());
 
         // But current date (today in Oct) has NO current entitlement -> broadcast denied
         $this->assertFalse($sub->hasCurrentEntitlement());
@@ -1121,5 +1121,430 @@ PHP;
 
             return Http::response(['status' => false, 'message' => 'unfaked'], 404);
         });
+    }
+
+    public function test_exact_datetime_period_preserved(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-EXACT-001',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-24 14:30:00',
+            'billing_period_end' => '2026-11-24 14:30:00',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        $entitlement = app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoice);
+
+        $this->assertEquals('2026-10-24 14:30:00', $entitlement->starts_at->format('Y-m-d H:i:s'));
+        $this->assertEquals('2026-11-24 14:30:00', $entitlement->ends_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_entitlement_does_not_gain_start_or_end_of_day_access(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-EXACT-002',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-24 14:30:00',
+            'billing_period_end' => '2026-11-24 14:30:00',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoice);
+
+        // One second before start: denied
+        $this->assertFalse($sub->hasCurrentEntitlement(Carbon::parse('2026-10-24 14:29:59')));
+
+        // Exact start second: allowed
+        $this->assertTrue($sub->hasCurrentEntitlement(Carbon::parse('2026-10-24 14:30:00')));
+
+        // Exact end second: allowed
+        $this->assertTrue($sub->hasCurrentEntitlement(Carbon::parse('2026-11-24 14:30:00')));
+
+        // One second after end: denied
+        $this->assertFalse($sub->hasCurrentEntitlement(Carbon::parse('2026-11-24 14:30:01')));
+    }
+
+    public function test_historical_settlement_creates_historical_entitlement(): void
+    {
+        $sub = $this->createSubscription($this->proPlan);
+        $sub->update([
+            'plan_id' => $this->proPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => Carbon::parse('2026-12-31 23:59:59'),
+        ]);
+
+        $historicalInvoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-HIST-001',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-01 00:00:00',
+            'billing_period_end' => '2026-10-31 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        $entitlement = app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($historicalInvoice);
+
+        $this->assertNotNull($entitlement);
+        $this->assertEquals($this->starterPlan->id, $entitlement->plan_id);
+        $this->assertEquals('2026-10-01 00:00:00', $entitlement->starts_at->format('Y-m-d H:i:s'));
+        $this->assertEquals('2026-10-31 23:59:59', $entitlement->ends_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_historical_settlement_does_not_regress_plan(): void
+    {
+        $sub = $this->createSubscription($this->proPlan);
+        $sub->update([
+            'plan_id' => $this->proPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => Carbon::parse('2026-12-31 23:59:59'),
+        ]);
+
+        $historicalInvoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-HIST-002',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-01 00:00:00',
+            'billing_period_end' => '2026-10-31 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($historicalInvoice);
+
+        // Subscription plan remains Pro
+        $this->assertEquals($this->proPlan->id, $sub->fresh()->plan_id);
+    }
+
+    public function test_historical_settlement_does_not_regress_renews_at(): void
+    {
+        $sub = $this->createSubscription($this->proPlan);
+        $sub->update([
+            'plan_id' => $this->proPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => Carbon::parse('2026-12-31 23:59:59'),
+        ]);
+
+        $historicalInvoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-HIST-003',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-01 00:00:00',
+            'billing_period_end' => '2026-10-31 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($historicalInvoice);
+
+        // renews_at remains 2026-12-31 and did not move backwards
+        $this->assertEquals('2026-12-31', $sub->fresh()->renews_at->toDateString());
+    }
+
+    public function test_expired_historical_entitlement_does_not_falsely_mark_current_access(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update([
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::PastDue,
+            'trial_ends_at' => null,
+            'renews_at' => null,
+        ]);
+
+        $historicalInvoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-HIST-004',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-08-01 00:00:00',
+            'billing_period_end' => '2026-08-31 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($historicalInvoice);
+
+        // Status must NOT falsely become Active
+        $this->assertNotEquals(SubscriptionStatus::Active, $sub->fresh()->status);
+        // Current broadcast must remain denied
+        $this->assertFalse($sub->fresh()->allowsBroadcast());
+    }
+
+    public function test_reconciliation_out_of_order_is_safe(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update([
+            'plan_id' => null,
+            'status' => SubscriptionStatus::PastDue,
+            'renews_at' => null,
+        ]);
+
+        // Invoice A: Older (October, Starter)
+        $invoiceA = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-ORDER-A',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-10-01 00:00:00',
+            'billing_period_end' => '2026-10-31 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        // Invoice B: Newer (November, Pro)
+        $invoiceB = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->proPlan->id,
+            'invoice_number' => 'INV-ORDER-B',
+            'amount' => 1500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-11-01 00:00:00',
+            'billing_period_end' => '2026-11-30 23:59:59',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 1500000,
+            'total' => 1500000,
+            'amount_paid' => 1500000,
+            'amount_due' => 0,
+        ]);
+
+        // Process out of chronological order: B first, then A
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoiceB);
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoiceA);
+
+        // Final state must reflect the newest authoritative period (Pro, November)
+        $this->assertEquals($this->proPlan->id, $sub->fresh()->plan_id);
+        $this->assertEquals('2026-11-30', $sub->fresh()->renews_at->toDateString());
+        $this->assertEquals(2, $sub->entitlements()->count());
+    }
+
+    public function test_free_plan_semantics_tested_explicitly(): void
+    {
+        // Case 1: Free plan with no trial_end (denied)
+        $sub1 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->freePlan->id,
+            'status' => SubscriptionStatus::Active,
+            'trial_ends_at' => null,
+        ]);
+        $this->assertFalse($sub1->allowsBroadcast());
+
+        // Case 2: Free plan with expired trial_end (denied)
+        $sub2 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->freePlan->id,
+            'status' => SubscriptionStatus::Active,
+            'trial_ends_at' => now()->subDay(),
+        ]);
+        $this->assertFalse($sub2->allowsBroadcast());
+
+        // Case 3: Trialing paid plan with future trial_end (allowed)
+        $sub3 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Trialing,
+            'trial_ends_at' => now()->addDays(7),
+        ]);
+        $this->assertTrue($sub3->allowsBroadcast());
+
+        // Case 4: Trialing paid plan with expired trial_end (denied)
+        $sub4 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Trialing,
+            'trial_ends_at' => now()->subDay(),
+        ]);
+        $this->assertFalse($sub4->allowsBroadcast());
+    }
+
+    public function test_invoice_provenance_fk_behavior_proven(): void
+    {
+        DB::statement('PRAGMA foreign_keys = ON;');
+
+        $sub = $this->createSubscription($this->starterPlan);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-FK-001',
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-11-01',
+            'billing_period_end' => '2026-11-30',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 500000,
+            'total' => 500000,
+            'amount_paid' => 500000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoice);
+
+        // Attempting to delete invoice must be rejected by foreign key constraint
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $invoice->delete();
+    }
+
+    public function test_plan_deletion_behavior_proven(): void
+    {
+        DB::statement('PRAGMA foreign_keys = ON;');
+
+        $sub = $this->createSubscription($this->starterPlan);
+
+        $tempPlan = Plan::query()->create([
+            'name' => 'Temp Plan',
+            'slug' => 'temp-plan-' . uniqid(),
+            'amount' => 900000,
+            'currency' => 'NGN',
+            'interval' => 'monthly',
+            'is_active' => true,
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $tempPlan->id,
+            'invoice_number' => 'INV-PLAN-FK-001',
+            'amount' => 900000,
+            'currency' => 'NGN',
+            'billing_period_start' => '2026-11-01',
+            'billing_period_end' => '2026-11-30',
+            'due_date' => now(),
+            'status' => InvoiceStatus::Paid->value,
+            'subtotal' => 900000,
+            'total' => 900000,
+            'amount_paid' => 900000,
+            'amount_due' => 0,
+        ]);
+
+        app(SubscriptionEntitlementService::class)->grantFromSettledInvoice($invoice);
+
+        // Attempting to delete plan must be rejected by foreign key constraint
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $tempPlan->delete();
+    }
+
+    public function test_repeated_admin_complimentary_grant_is_idempotent(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $start = now()->startOfDay();
+        $end = now()->addDays(30)->endOfDay();
+
+        $service = app(SubscriptionEntitlementService::class);
+
+        $ent1 = $service->grantAdminComplimentary(
+            organization: $this->org,
+            plan: $this->starterPlan,
+            startsAt: $start,
+            endsAt: $end,
+            reason: 'comp_test',
+        );
+
+        $ent2 = $service->grantAdminComplimentary(
+            organization: $this->org,
+            plan: $this->starterPlan,
+            startsAt: $start,
+            endsAt: $end,
+            reason: 'comp_test',
+        );
+
+        $this->assertEquals($ent1->id, $ent2->id);
+        $this->assertEquals(
+            1,
+            SubscriptionEntitlement::query()
+                ->where('subscription_id', $sub->id)
+                ->where('source', SubscriptionEntitlement::SOURCE_ADMIN)
+                ->count()
+        );
+    }
+
+    public function test_current_entitlement_is_subscription_scoped(): void
+    {
+        // Org with primary subscription
+        $sub1 = $this->createSubscription($this->starterPlan);
+
+        // Create a secondary subscription on the same organization
+        $sub2 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+        ]);
+
+        // Entitlement belongs to sub2 only
+        $ent2 = SubscriptionEntitlement::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub2->id,
+            'plan_id' => $this->starterPlan->id,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(20),
+            'granted_at' => now(),
+            'source' => SubscriptionEntitlement::SOURCE_ADMIN,
+        ]);
+
+        // sub1 must NOT have current entitlement
+        $this->assertFalse($sub1->hasCurrentEntitlement());
+
+        // sub2 MUST have current entitlement
+        $this->assertTrue($sub2->hasCurrentEntitlement());
+
+        // When sub2's entitlement is revoked, it no longer grants access
+        $ent2->revoke('admin_revocation');
+        $this->assertFalse($sub2->fresh()->hasCurrentEntitlement());
     }
 }

@@ -13,8 +13,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('organization_id')->constrained('organizations')->cascadeOnDelete();
             $table->foreignId('subscription_id')->constrained('subscriptions')->cascadeOnDelete();
-            $table->foreignId('invoice_id')->nullable()->constrained('invoices')->nullOnDelete();
-            $table->foreignId('plan_id')->constrained('plans')->cascadeOnDelete();
+            $table->foreignId('invoice_id')->nullable()->constrained('invoices')->restrictOnDelete();
+            $table->foreignId('plan_id')->constrained('plans')->restrictOnDelete();
             $table->timestamp('starts_at');
             $table->timestamp('ends_at');
             $table->timestamp('granted_at');
@@ -28,16 +28,24 @@ return new class extends Migration
             $table->index(['starts_at', 'ends_at']);
         });
 
-        // Invariant: one settled invoice creates at most one entitlement
+        // Invariant 1: one settled invoice creates at most one entitlement
         DB::statement(
             'CREATE UNIQUE INDEX IF NOT EXISTS subscription_entitlements_invoice_unique ' .
             'ON subscription_entitlements (invoice_id) ' .
             'WHERE invoice_id IS NOT NULL'
         );
+
+        // Invariant 2: one active complimentary period per subscription
+        DB::statement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS subscription_entitlements_admin_period_unique ' .
+            'ON subscription_entitlements (subscription_id, starts_at, ends_at) ' .
+            "WHERE source = 'admin' AND revoked_at IS NULL"
+        );
     }
 
     public function down(): void
     {
+        DB::statement('DROP INDEX IF EXISTS subscription_entitlements_admin_period_unique');
         DB::statement('DROP INDEX IF EXISTS subscription_entitlements_invoice_unique');
         Schema::dropIfExists('subscription_entitlements');
     }
