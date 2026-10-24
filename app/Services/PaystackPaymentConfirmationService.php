@@ -112,11 +112,12 @@ class PaystackPaymentConfirmationService
             ? PaymentCheckout::query()->where('reference', $reference)->first()
             : null;
 
-        $providerRef = (string) (data_get($data, 'id') ?? $reference);
+        $providerId = data_get($data, 'id');
+        $providerRef = $providerId !== null && $providerId !== '' ? (string) $providerId : '';
         $attempt = $reference !== ''
             ? PaymentAttempt::query()->where('reference', $reference)->first()
             : null;
-        if ($attempt === null && $providerRef !== '' && $providerRef !== $reference) {
+        if ($attempt === null && $providerRef !== '') {
             $attempt = PaymentAttempt::query()->where('provider_reference', $providerRef)->first();
         }
 
@@ -150,16 +151,28 @@ class PaystackPaymentConfirmationService
         DB::transaction(function () use ($organization, $plan, $data, $checkout, $attempt, $paystackStatus, $paystackSubscription, $reference, $providerRef): void {
             $organization->refresh();
 
-            $renewsAt = $this->renewsAtFromPayload($data, $plan);
-            $this->assignments->assignPaid($organization, $plan, [
-                'paystack_customer_code' => data_get($data, 'customer.customer_code'),
+            $sub = $organization->subscription;
+            if ($sub === null) {
+                $sub = \App\Models\Subscription::query()->create([
+                    'organization_id' => $organization->id,
+                    'plan_id' => $plan->id,
+                    'status' => \App\Enums\SubscriptionStatus::Trialing,
+                ]);
+                $organization->setRelation('subscription', $sub);
+            }
+
+            // Phase 4: Record provider codes on subscription context without directly granting access.
+            // Access and subscription activation are derived strictly through settled Invoice -> SubscriptionEntitlement.
+            $sub->update([
+                'paystack_customer_code' => data_get($data, 'customer.customer_code') ?? $sub->paystack_customer_code,
                 'paystack_subscription_code' => $paystackSubscription['subscription_code']
                     ?? data_get($data, 'subscription.subscription_code')
-                    ?? data_get($data, 'subscription_code'),
+                    ?? data_get($data, 'subscription_code')
+                    ?? $sub->paystack_subscription_code,
                 'paystack_email_token' => $paystackSubscription['email_token']
                     ?? data_get($data, 'subscription.email_token')
-                    ?? data_get($data, 'email_token'),
-                'renews_at' => $renewsAt,
+                    ?? data_get($data, 'email_token')
+                    ?? $sub->paystack_email_token,
             ]);
 
             $customerCode = data_get($data, 'customer.customer_code');
@@ -291,8 +304,19 @@ class PaystackPaymentConfirmationService
                 if ($invoice !== null) {
                     if ($invoice->payment_reference === null) {
                         $invoice->payment_reference = $reference;
-                        $invoice->save();
                     }
+                    if (! $invoice->plan_id) {
+                        $invoice->plan_id = $plan->id;
+                    }
+                    if (! $invoice->billing_period_start) {
+                        $invoice->billing_period_start = now()->toDateString();
+                    }
+                    if (! $invoice->billing_period_end) {
+                        $renewsAt = $this->renewsAtFromPayload($data, $plan);
+                        $invoice->billing_period_end = $renewsAt->toDateString();
+                    }
+                    $invoice->save();
+
                     if ($checkout && ! $checkout->invoice_id) {
                         $checkout->update(['invoice_id' => $invoice->id]);
                     }
@@ -300,23 +324,40 @@ class PaystackPaymentConfirmationService
                     $this->settlement->settlePayment($payment, $invoice);
                 } else {
                     // Legacy fallback path: checkout without invoice_id
+                    $renewsAt = $this->renewsAtFromPayload($data, $plan);
                     $legacyInvoice = Invoice::query()->firstOrCreate(
                         ['payment_reference' => $reference],
                         [
                             'organization_id' => $organization->id,
                             'subscription_id' => $organization->subscription?->id,
+                            'plan_id' => $plan->id,
                             'invoice_number' => 'INV-'.strtoupper(substr($reference, 0, 12)),
                             'amount' => $grossAmount,
                             'currency' => $currency,
+                            'billing_period_start' => now()->toDateString(),
+                            'billing_period_end' => $renewsAt->toDateString(),
                             'due_date' => now(),
-                            'paid_at' => now(),
-                            'status' => Invoice::STATUS_PAID,
+                            'status' => \App\Enums\InvoiceStatus::Open->value,
                             'subtotal' => $grossAmount,
                             'total' => $grossAmount,
-                            'amount_paid' => $grossAmount,
-                            'amount_due' => 0,
+                            'amount_paid' => 0,
+                            'amount_due' => $grossAmount,
                         ]
                     );
+
+                    if (! $legacyInvoice->plan_id) {
+                        $legacyInvoice->plan_id = $plan->id;
+                    }
+                    if (! $legacyInvoice->billing_period_start) {
+                        $legacyInvoice->billing_period_start = now()->toDateString();
+                    }
+                    if (! $legacyInvoice->billing_period_end) {
+                        $legacyInvoice->billing_period_end = $renewsAt->toDateString();
+                    }
+                    if (! $legacyInvoice->subscription_id && $organization->subscription) {
+                        $legacyInvoice->subscription_id = $organization->subscription->id;
+                    }
+                    $legacyInvoice->save();
 
                     if ($checkout && ! $checkout->invoice_id) {
                         $checkout->update(['invoice_id' => $legacyInvoice->id]);

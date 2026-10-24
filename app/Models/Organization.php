@@ -78,6 +78,11 @@ class Organization extends Model
         return $this->hasOne(Subscription::class)->latestOfMany();
     }
 
+    public function subscriptionEntitlements(): HasMany
+    {
+        return $this->hasMany(SubscriptionEntitlement::class);
+    }
+
     public function allowsBroadcast(): bool
     {
         $subscription = $this->subscription;

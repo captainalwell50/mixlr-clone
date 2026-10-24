@@ -46,6 +46,18 @@ class SubscriptionAssignmentService
 
         $sub = $this->upsert($organization, $payload);
 
+        // Grant explicit auditable administrative complimentary entitlement
+        try {
+            app(SubscriptionEntitlementService::class)->grantAdminComplimentary(
+                organization: $organization,
+                plan: $plan,
+                startsAt: now(),
+                endsAt: $payload['renews_at'] ?? $plan->periodEndFrom(now()),
+                reason: $extra['reason'] ?? 'admin_assignment',
+            );
+        } catch (\Throwable) {
+        }
+
         try {
             $owners = $organization->users()
                 ->wherePivot('role', \App\Enums\OrgRole::Owner->value)

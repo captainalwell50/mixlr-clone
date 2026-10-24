@@ -341,10 +341,20 @@ class CreatorDashboardTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        Subscription::query()->create([
+        $sub = Subscription::query()->create([
             'organization_id' => $org->id,
             'plan_id' => $plan->id,
             'status' => SubscriptionStatus::Active,
+        ]);
+
+        \App\Models\SubscriptionEntitlement::query()->create([
+            'organization_id' => $org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $plan->id,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(30),
+            'granted_at' => now(),
+            'source' => \App\Models\SubscriptionEntitlement::SOURCE_INVOICE,
         ]);
 
         DigitalLibrarySeller::query()->create([
@@ -665,10 +675,20 @@ class CreatorDashboardTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        Subscription::query()->create([
+        $sub = Subscription::query()->create([
             'organization_id' => $org->id,
             'plan_id' => $plan->id,
             'status' => SubscriptionStatus::Active,
+        ]);
+
+        \App\Models\SubscriptionEntitlement::query()->create([
+            'organization_id' => $org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $plan->id,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(30),
+            'granted_at' => now(),
+            'source' => \App\Models\SubscriptionEntitlement::SOURCE_INVOICE,
         ]);
 
         $response = $this->actingAs($user)->get(route('creator.home'))->assertOk();

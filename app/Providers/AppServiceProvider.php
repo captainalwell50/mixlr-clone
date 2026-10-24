@@ -47,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manageDigitalLibrary', fn (User $user): bool => $user->isAdmin());
 
         \Illuminate\Support\Facades\Event::listen(
+            \App\Events\InvoicePaid::class,
+            \App\Listeners\GrantSubscriptionEntitlementOnInvoicePaid::class,
+        );
+        \Illuminate\Support\Facades\Event::listen(
             \App\Events\SubscriptionPaymentConfirmed::class,
             \App\Listeners\RecordAffiliateCommissionOnPaymentConfirmed::class,
         );

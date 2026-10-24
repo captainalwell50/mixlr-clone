@@ -1,0 +1,44 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('subscription_entitlements', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('organization_id')->constrained('organizations')->cascadeOnDelete();
+            $table->foreignId('subscription_id')->constrained('subscriptions')->cascadeOnDelete();
+            $table->foreignId('invoice_id')->nullable()->constrained('invoices')->nullOnDelete();
+            $table->foreignId('plan_id')->constrained('plans')->cascadeOnDelete();
+            $table->timestamp('starts_at');
+            $table->timestamp('ends_at');
+            $table->timestamp('granted_at');
+            $table->timestamp('revoked_at')->nullable();
+            $table->string('source', 32)->default('invoice');
+            $table->json('metadata')->nullable();
+            $table->timestamps();
+
+            $table->index(['organization_id', 'revoked_at']);
+            $table->index(['subscription_id', 'revoked_at']);
+            $table->index(['starts_at', 'ends_at']);
+        });
+
+        // Invariant: one settled invoice creates at most one entitlement
+        DB::statement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS subscription_entitlements_invoice_unique ' .
+            'ON subscription_entitlements (invoice_id) ' .
+            'WHERE invoice_id IS NOT NULL'
+        );
+    }
+
+    public function down(): void
+    {
+        DB::statement('DROP INDEX IF EXISTS subscription_entitlements_invoice_unique');
+        Schema::dropIfExists('subscription_entitlements');
+    }
+};

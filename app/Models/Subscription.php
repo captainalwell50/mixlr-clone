@@ -50,6 +50,34 @@ class Subscription extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function entitlements(): HasMany
+    {
+        return $this->hasMany(SubscriptionEntitlement::class);
+    }
+
+    public function hasCurrentEntitlement(?\Carbon\CarbonInterface $time = null): bool
+    {
+        $time = $time ?? now();
+
+        return $this->entitlements()
+            ->whereNull('revoked_at')
+            ->where('starts_at', '<=', $time)
+            ->where('ends_at', '>=', $time)
+            ->exists();
+    }
+
+    public function currentEntitlement(?\Carbon\CarbonInterface $time = null): ?SubscriptionEntitlement
+    {
+        $time = $time ?? now();
+
+        return $this->entitlements()
+            ->whereNull('revoked_at')
+            ->where('starts_at', '<=', $time)
+            ->where('ends_at', '>=', $time)
+            ->latest('id')
+            ->first();
+    }
+
     public function isOnFreePeriod(): bool
     {
         $this->loadMissing('plan');
@@ -67,7 +95,7 @@ class Subscription extends Model
             return $this->trial_ends_at !== null && $this->trial_ends_at->isFuture();
         }
 
-        return $this->status->allowsBroadcast();
+        return $this->hasCurrentEntitlement();
     }
 
     public function isActive(): bool

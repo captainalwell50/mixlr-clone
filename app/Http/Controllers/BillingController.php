@@ -305,10 +305,20 @@ class BillingController extends Controller
                 'renews_at' => $plan?->periodEndFrom(now()),
             ]);
         } else {
-            Subscription::query()->create([
+            $subscription = Subscription::query()->create([
                 'organization_id' => $organization->id,
                 ...$payload,
             ]);
+        }
+
+        if ($plan && ! $plan->isFree()) {
+            app(\App\Services\SubscriptionEntitlementService::class)->grantAdminComplimentary(
+                organization: $organization,
+                plan: $plan,
+                startsAt: now(),
+                endsAt: $payload['renews_at'] ?? $plan->periodEndFrom(now()),
+                reason: 'local_dev_mock_checkout',
+            );
         }
     }
 
