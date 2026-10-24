@@ -1798,13 +1798,15 @@ PHP;
         $this->assertNotNull($ent);
         $this->assertEquals(SubscriptionEntitlement::SOURCE_ADMIN, $ent->source);
         $this->assertNull($ent->invoice_id);
-        $this->assertEquals('2026-11-30 23:59:59', $ent->ends_at->toDateTimeString());
+        $this->assertEquals('2026-11-30 22:59:59', $ent->ends_at->toDateTimeString());
+        $this->assertEquals('2026-11-30 23:59:59', $ent->ends_at->timezone('Africa/Lagos')->toDateTimeString());
         $this->assertEquals('legacy_access_continuity', $ent->metadata['reason']);
         $this->assertEquals('phase4', $ent->metadata['migration_version']);
         $this->assertNull($ent->metadata['previous_renews_at']);
 
         // Check renews_at synchronized
-        $this->assertEquals('2026-11-30 23:59:59', $sub->fresh()->renews_at->toDateTimeString());
+        $this->assertEquals('2026-11-30 22:59:59', $sub->fresh()->renews_at->toDateTimeString());
+        $this->assertEquals('2026-11-30 23:59:59', $sub->fresh()->renews_at->timezone('Africa/Lagos')->toDateTimeString());
         $this->assertTrue($sub->fresh()->allowsBroadcast());
     }
 

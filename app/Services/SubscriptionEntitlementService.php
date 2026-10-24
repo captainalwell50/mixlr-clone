@@ -129,8 +129,8 @@ class SubscriptionEntitlementService
             $organization->setRelation('subscription', $subscription);
         }
 
-        $start = $startsAt ? Carbon::instance($startsAt) : now();
-        $end = $endsAt ? Carbon::instance($endsAt) : $plan->periodEndFrom($start);
+        $start = $startsAt ? Carbon::instance($startsAt)->utc() : now()->utc();
+        $end = $endsAt ? Carbon::instance($endsAt)->utc() : $plan->periodEndFrom($start)->utc();
 
         // Idempotency check 1: before entering transaction
         $existing = SubscriptionEntitlement::query()

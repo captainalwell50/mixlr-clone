@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Subscription;
 use App\Models\SubscriptionEntitlement;
 use App\Services\SubscriptionEntitlementService;
+use App\Support\LocalTime;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 
@@ -12,8 +13,9 @@ class GrantAdminEntitlementCommand extends Command
 {
     protected $signature = 'billing:grant-admin-entitlement
                             {subscription : The ID of the subscription (e.g. 2)}
-                            {--ends-at= : Explicit expiration timestamp (e.g. "2026-11-30 23:59:59" or "2026-12-31")}
+                            {--ends-at= : Explicit expiration timestamp (e.g. "2026-12-31 23:59:59")}
                             {--starts-at= : Explicit start timestamp (defaults to current time)}
+                            {--timezone= : Timezone of the input timestamps (defaults to display timezone: Africa/Lagos)}
                             {--reason=legacy_access_continuity : Administrative grant reason}
                             {--migration-version=phase4 : Migration version label}
                             {--dry-run : Preview without modifying the database}';
@@ -34,13 +36,15 @@ class GrantAdminEntitlementCommand extends Command
         $endsAtRaw = $this->option('ends-at');
         if (empty($endsAtRaw)) {
             $this->error('The --ends-at option is strictly required. The operator must explicitly specify the expiration timestamp.');
-            $this->line('Example: php artisan billing:grant-admin-entitlement 2 --ends-at="2026-11-30 23:59:59"');
+            $this->line('Example: php artisan billing:grant-admin-entitlement 2 --ends-at="2026-12-31 23:59:59"');
 
             return self::FAILURE;
         }
 
+        $inputTz = (string) ($this->option('timezone') ?: LocalTime::tz());
+
         try {
-            $endsAt = Carbon::parse($endsAtRaw);
+            $endsAt = Carbon::parse($endsAtRaw, $inputTz)->utc();
         } catch (\Throwable $e) {
             $this->error("Invalid --ends-at timestamp: {$endsAtRaw}");
 
@@ -49,7 +53,7 @@ class GrantAdminEntitlementCommand extends Command
 
         $startsAtRaw = $this->option('starts-at');
         try {
-            $startsAt = $startsAtRaw ? Carbon::parse($startsAtRaw) : now();
+            $startsAt = $startsAtRaw ? Carbon::parse($startsAtRaw, $inputTz)->utc() : now()->utc();
         } catch (\Throwable $e) {
             $this->error("Invalid --starts-at timestamp: {$startsAtRaw}");
 
@@ -57,7 +61,7 @@ class GrantAdminEntitlementCommand extends Command
         }
 
         if ($endsAt->lte($startsAt)) {
-            $this->error("Expiration timestamp ({$endsAt->toDateTimeString()}) must be after start timestamp ({$startsAt->toDateTimeString()}).");
+            $this->error("Expiration timestamp ({$endsAt->toDateTimeString()} UTC) must be after start timestamp ({$startsAt->toDateTimeString()} UTC).");
 
             return self::FAILURE;
         }
@@ -79,6 +83,8 @@ class GrantAdminEntitlementCommand extends Command
             'previous_plan_id' => $subscription->plan_id,
             'previous_renews_at' => $subscription->renews_at?->toIso8601String(),
             'migration_timestamp' => now()->toIso8601String(),
+            'operator_timezone' => $inputTz,
+            'operator_ends_at_input' => $endsAtRaw,
         ];
 
         $dryRun = (bool) $this->option('dry-run');
@@ -89,8 +95,9 @@ class GrantAdminEntitlementCommand extends Command
                 ['Subscription ID', $subscription->id],
                 ['Organization', "{$org->name} (ID: {$org->id})"],
                 ['Plan', "{$plan->name} (ID: {$plan->id})"],
-                ['Starts At', $startsAt->toDateTimeString()],
-                ['Ends At', $endsAt->toDateTimeString()],
+                ['Operator Input Ends At', "{$endsAtRaw} ({$inputTz})"],
+                ['Canonical Stored Starts At', "{$startsAt->toDateTimeString()} UTC"],
+                ['Canonical Stored Ends At', "{$endsAt->toDateTimeString()} UTC ({$endsAt->copy()->timezone($inputTz)->toDateTimeString()} {$inputTz})"],
                 ['Source', SubscriptionEntitlement::SOURCE_ADMIN],
                 ['Reason', $reason],
                 ['Metadata', json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)],
@@ -99,7 +106,7 @@ class GrantAdminEntitlementCommand extends Command
         );
 
         if ($dryRun) {
-            $this->info("DRY-RUN COMPLETE: Would grant admin entitlement to Subscription #{$subscription->id} until {$endsAt->toDateTimeString()}.");
+            $this->info("DRY-RUN COMPLETE: Would grant admin entitlement to Subscription #{$subscription->id} until {$endsAt->toDateTimeString()} UTC ({$endsAt->copy()->timezone($inputTz)->toDateTimeString()} {$inputTz}).");
 
             return self::SUCCESS;
         }
@@ -116,8 +123,8 @@ class GrantAdminEntitlementCommand extends Command
             );
 
             $this->info("SUCCESS: Administrative entitlement granted (ID: #{$entitlement->id}).");
-            $this->line("Subscription #{$subscription->id} renews_at is now: {$subscription->fresh()->renews_at?->toDateTimeString()}");
-            $this->line("Broadcasting entitlement is now ACTIVE until {$endsAt->toDateTimeString()}.");
+            $this->line("Subscription #{$subscription->id} renews_at is now: {$subscription->fresh()->renews_at?->toDateTimeString()} UTC");
+            $this->line("Broadcasting entitlement is now ACTIVE until {$endsAt->toDateTimeString()} UTC ({$endsAt->copy()->timezone($inputTz)->toDateTimeString()} {$inputTz}).");
 
             return self::SUCCESS;
         } catch (\Throwable $e) {
