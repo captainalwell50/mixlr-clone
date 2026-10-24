@@ -116,6 +116,9 @@ class PaystackPaymentConfirmationService
         $attempt = $reference !== ''
             ? PaymentAttempt::query()->where('reference', $reference)->first()
             : null;
+        if ($attempt === null && $providerRef !== '' && $providerRef !== $reference) {
+            $attempt = PaymentAttempt::query()->where('provider_reference', $providerRef)->first();
+        }
 
         if ($paystackStatus !== 'success') {
             $this->markUnsuccessful($checkout, $paystackStatus, $reference);
@@ -205,7 +208,13 @@ class PaystackPaymentConfirmationService
             ));
 
             // Phase 3: Confirmed Payment record (idempotent retrieval/creation)
-            $payment = Payment::query()->where('reference', $reference)->first();
+            $payment = Payment::query()
+                ->where('reference', $reference)
+                ->when($providerRef !== '' && $providerRef !== $reference, function ($q) use ($providerRef) {
+                    $q->orWhere('provider_reference', $providerRef);
+                })
+                ->first();
+
             if ($payment === null) {
                 $payment = Payment::query()->create([
                     'organization_id' => $organization->id,
@@ -225,7 +234,16 @@ class PaystackPaymentConfirmationService
                 ]);
 
                 if ($attempt !== null) {
-                    \App\Events\PaymentAttemptSucceeded::dispatch($attempt, $payment);
+                    DB::afterCommit(function () use ($attempt, $payment) {
+                        try {
+                            \App\Events\PaymentAttemptSucceeded::dispatch($attempt, $payment);
+                        } catch (\Throwable $e) {
+                            Log::warning('PaymentAttemptSucceeded listener failed after commit', [
+                                'attempt_id' => $attempt->id,
+                                'error' => $e->getMessage(),
+                            ]);
+                        }
+                    });
                 }
             }
 
@@ -241,6 +259,23 @@ class PaystackPaymentConfirmationService
                     $invoice = Invoice::query()->find($attempt->invoice_id);
                 } elseif (data_get($data, 'metadata.invoice_id')) {
                     $invoice = Invoice::query()->find(data_get($data, 'metadata.invoice_id'));
+                } elseif ($reference !== '') {
+                    // Exact lookup key 1: match by payment_reference
+                    $invoice = Invoice::query()->where('payment_reference', $reference)->first();
+                }
+
+                // Exact lookup key 2: match existing open invoice for same organization & subscription
+                if ($invoice === null && $organization->subscription) {
+                    $invoice = Invoice::query()
+                        ->where('organization_id', $organization->id)
+                        ->where('subscription_id', $organization->subscription->id)
+                        ->whereNotIn('status', [\App\Enums\InvoiceStatus::Void->value, \App\Enums\InvoiceStatus::Cancelled->value])
+                        ->where(function ($q) use ($reference) {
+                            $q->whereNull('payment_reference')
+                              ->orWhere('payment_reference', $reference);
+                        })
+                        ->latest('id')
+                        ->first();
                 }
 
                 if ($invoice !== null) {
@@ -248,7 +283,10 @@ class PaystackPaymentConfirmationService
                         $invoice->payment_reference = $reference;
                         $invoice->save();
                     }
-                    // Authoritative settlement derived from payment allocation
+                    if ($checkout && ! $checkout->invoice_id) {
+                        $checkout->update(['invoice_id' => $invoice->id]);
+                    }
+                    // Authoritative settlement derived from payment allocation ledger
                     $this->settlement->settlePayment($payment, $invoice);
                 } else {
                     // Legacy fallback path: checkout without invoice_id
@@ -269,6 +307,10 @@ class PaystackPaymentConfirmationService
                             'amount_due' => 0,
                         ]
                     );
+
+                    if ($checkout && ! $checkout->invoice_id) {
+                        $checkout->update(['invoice_id' => $legacyInvoice->id]);
+                    }
 
                     $this->settlement->settlePayment($payment, $legacyInvoice);
                 }

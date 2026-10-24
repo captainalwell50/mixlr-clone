@@ -10,7 +10,12 @@ use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use DomainException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
+/**
+ * Authoritative payment-to-invoice allocation ledger service.
+ * Enforces atomic balance derivation and aggregate sum invariants.
+ */
 class InvoiceSettlementService
 {
     /**
@@ -68,8 +73,24 @@ class InvoiceSettlementService
                 }
             }
 
+            // Invariant Check 1: Total allocated to invoice must NEVER exceed invoice.total
+            $totalAllocatedToInvoice = (int) PaymentAllocation::query()
+                ->where('invoice_id', $invoice->id)
+                ->sum('amount');
+            if ($totalAllocatedToInvoice > $invoice->total) {
+                throw new DomainException("Invoice #{$invoice->invoice_number} allocation invariant violated: total allocated ({$totalAllocatedToInvoice}) exceeds invoice total ({$invoice->total}).");
+            }
+
+            // Invariant Check 2: Total allocated from payment must NEVER exceed payment.amount
+            $totalAllocatedFromPayment = (int) PaymentAllocation::query()
+                ->where('payment_id', $payment->id)
+                ->sum('amount');
+            if ($totalAllocatedFromPayment > $payment->amount) {
+                throw new DomainException("Payment {$payment->reference} allocation invariant violated: total allocated ({$totalAllocatedFromPayment}) exceeds payment amount ({$payment->amount}).");
+            }
+
             return $this->recomputeAndApplySettlement($invoice, $payment);
-        });
+        }, 5);
     }
 
     /**
@@ -117,10 +138,29 @@ class InvoiceSettlementService
         // Save only mutable settlement fields
         $invoice->save();
 
+        // After-commit event dispatch: ensures financial transaction commits first
         if ($shouldFirePaid) {
-            InvoicePaid::dispatch($invoice, $triggeringPayment);
+            DB::afterCommit(function () use ($invoice, $triggeringPayment) {
+                try {
+                    InvoicePaid::dispatch($invoice, $triggeringPayment);
+                } catch (\Throwable $e) {
+                    Log::warning('InvoicePaid listener failed after commit', [
+                        'invoice_id' => $invoice->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            });
         } elseif ($shouldFirePartiallyPaid) {
-            InvoicePartiallyPaid::dispatch($invoice, $triggeringPayment);
+            DB::afterCommit(function () use ($invoice, $triggeringPayment) {
+                try {
+                    InvoicePartiallyPaid::dispatch($invoice, $triggeringPayment);
+                } catch (\Throwable $e) {
+                    Log::warning('InvoicePartiallyPaid listener failed after commit', [
+                        'invoice_id' => $invoice->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            });
         }
 
         return $invoice;

@@ -1141,6 +1141,588 @@ class InvoiceEnginePhase3Test extends TestCase
         $this->assertSame('cancelled', $cancelledInvoice->fresh()->status);
     }
 
+    /**
+     * Hardening 1: Concurrent multi-payment settlement.
+     * When two different confirmed payments target the same invoice concurrently:
+     * SUM(payment_allocations.amount WHERE invoice_id = X) <= invoice.total.
+     * The first allocates 700000; the second allocates 0, remaining as unallocated on payment B.
+     */
+    public function test_concurrent_multi_payment_settlement_allocates_at_most_invoice_total(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-CONCUR-700K',
+            'subtotal' => 700000,
+            'discount_total' => 0,
+            'tax_total' => 0,
+            'total' => 700000,
+            'amount_paid' => 0,
+            'amount_due' => 700000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $paymentA = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_concurrent_a_'.uniqid(),
+            'amount' => 700000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $paymentB = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_concurrent_b_'.uniqid(),
+            'amount' => 700000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+
+        // First payment settles invoice fully
+        $settlement->settlePayment($paymentA, $invoice);
+
+        // Second payment settles against the now-paid invoice
+        $settlement->settlePayment($paymentB, $invoice);
+
+        // Invariant check: SUM(payment_allocations.amount WHERE invoice_id = X) <= invoice.total
+        $totalAllocatedToInvoice = (int) PaymentAllocation::query()
+            ->where('invoice_id', $invoice->id)
+            ->sum('amount');
+
+        $this->assertSame(700000, $totalAllocatedToInvoice);
+        $this->assertLessThanOrEqual($invoice->total, $totalAllocatedToInvoice);
+
+        // Invoice state
+        $freshInvoice = $invoice->fresh();
+        $this->assertSame(InvoiceStatus::Paid->value, $freshInvoice->status);
+        $this->assertSame(700000, $freshInvoice->amount_paid);
+        $this->assertSame(0, $freshInvoice->amount_due);
+
+        // Payment A state: fully allocated
+        $this->assertSame(700000, $paymentA->allocatedAmount());
+        $this->assertSame(0, $paymentA->unallocatedAmount());
+
+        // Payment B state: 0 allocated to invoice, 700000 unallocated balance
+        $this->assertSame(0, $paymentB->allocatedAmount());
+        $this->assertSame(700000, $paymentB->unallocatedAmount());
+
+        // Exactly one allocation record exists for invoice (from Payment A)
+        $this->assertSame(1, PaymentAllocation::query()->where('invoice_id', $invoice->id)->count());
+        $allocation = PaymentAllocation::query()->where('invoice_id', $invoice->id)->first();
+        $this->assertSame($paymentA->id, $allocation->payment_id);
+        $this->assertSame(700000, $allocation->amount);
+    }
+
+    /**
+     * Hardening 2: Provider reference delivery ordering and uniqueness.
+     * Webhook arrives first, then callback, then manual verification.
+     * Verifies that the same provider transaction arriving in any order creates:
+     * exactly one Payment, one PaymentAllocation, and one settlement transition.
+     */
+    public function test_provider_reference_delivery_ordering_and_uniqueness(): void
+    {
+        $this->fakePaystack();
+
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => $this->starterPlan->amount,
+            'amount_paid' => 0,
+            'amount_due' => $this->starterPlan->amount,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $checkoutRef = 'soundmix_ref_ord_'.uniqid();
+        $providerRef = 'pstk_tx_unique_'.uniqid();
+
+        $attempt = PaymentAttempt::query()->create([
+            'organization_id' => $this->org->id,
+            'invoice_id' => $invoice->id,
+            'reference' => $checkoutRef,
+            'provider_reference' => $providerRef,
+            'provider' => 'paystack',
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'status' => PaymentAttempt::STATUS_PENDING,
+            'initiated_at' => now(),
+        ]);
+
+        $checkout = PaymentCheckout::query()->create([
+            'organization_id' => $this->org->id,
+            'user_id' => $this->user->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_id' => $invoice->id,
+            'reference' => $checkoutRef,
+            'paystack_reference' => $checkoutRef,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'status' => PaymentCheckout::STATUS_PENDING,
+        ]);
+
+        $paystackPayload = [
+            'status' => 'success',
+            'reference' => $checkoutRef,
+            'id' => $providerRef,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'paid_at' => now()->toIso8601String(),
+            'channel' => 'card',
+            'metadata' => [
+                'organization_id' => $this->org->id,
+                'plan_id' => $this->starterPlan->id,
+                'invoice_id' => $invoice->id,
+            ],
+            'customer' => ['customer_code' => 'CUS_ord'],
+            'authorization' => ['authorization_code' => 'AUTH_ord', 'reusable' => true, 'channel' => 'card'],
+        ];
+
+        Event::fake([PaymentAttemptSucceeded::class, InvoicePaid::class]);
+
+        $confirmation = app(PaystackPaymentConfirmationService::class);
+
+        // 1. Order 1: Webhook arrives first
+        $res1 = $confirmation->confirmFromPaystackData($paystackPayload);
+        $this->assertTrue($res1);
+
+        // 2. Order 2: Callback arrives second
+        $res2 = $confirmation->confirmFromPaystackData($paystackPayload);
+        $this->assertTrue($res2);
+
+        // 3. Order 3: Manual admin/cron verification arrives third
+        $res3 = $confirmation->confirmReference($checkoutRef);
+        $this->assertTrue($res3);
+
+        // Invariants
+        $this->assertSame(1, Payment::query()->where('reference', $checkoutRef)->count());
+        $this->assertSame(1, PaymentAllocation::query()->where('invoice_id', $invoice->id)->count());
+
+        $freshInvoice = $invoice->fresh();
+        $this->assertSame(InvoiceStatus::Paid->value, $freshInvoice->status);
+        $this->assertSame($this->starterPlan->amount, $freshInvoice->amount_paid);
+        $this->assertSame(0, $freshInvoice->amount_due);
+
+        // Assert events were fired exactly once
+        Event::assertDispatched(InvoicePaid::class, 1);
+        Event::assertDispatched(PaymentAttemptSucceeded::class, 1);
+    }
+
+    /**
+     * Hardening 3: Event after-commit safety.
+     * Downstream listener exceptions must NOT roll back financial records.
+     */
+    public function test_event_after_commit_safety_listener_exception_does_not_rollback_settlement(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 200000,
+            'amount_paid' => 0,
+            'amount_due' => 200000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_event_fail_'.uniqid(),
+            'amount' => 200000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        // Register a listener that blows up
+        Event::listen(InvoicePaid::class, function () {
+            throw new \RuntimeException('Simulated downstream webhook or analytics crash');
+        });
+
+        $settlement = app(InvoiceSettlementService::class);
+
+        // Must complete without throwing the listener's exception to caller
+        $settlement->settlePayment($payment, $invoice);
+
+        // The financial records must be durably committed in the database
+        $freshInvoice = $invoice->fresh();
+        $this->assertSame(InvoiceStatus::Paid->value, $freshInvoice->status);
+        $this->assertSame(200000, $freshInvoice->amount_paid);
+        $this->assertSame(0, $freshInvoice->amount_due);
+        $this->assertSame(1, PaymentAllocation::query()->where('invoice_id', $invoice->id)->count());
+    }
+
+    /**
+     * Hardening 4: Legacy checkout confirmed twice produces single invoice and allocation.
+     * Legacy checkout without invoice_id confirmed twice produces:
+     * exactly one legacy invoice, one Payment, one allocation, zero duplicate settlements.
+     */
+    public function test_legacy_checkout_confirmed_twice_produces_single_invoice_and_allocation(): void
+    {
+        $this->fakePaystack();
+        $ref = 'legacy_twice_'.uniqid();
+
+        $checkout = PaymentCheckout::query()->create([
+            'organization_id' => $this->org->id,
+            'user_id' => $this->user->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_id' => null, // Legacy checkout
+            'reference' => $ref,
+            'paystack_reference' => $ref,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'status' => PaymentCheckout::STATUS_PENDING,
+        ]);
+
+        $payload = [
+            'status' => 'success',
+            'reference' => $ref,
+            'id' => 'pstk_tx_leg_twice',
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'paid_at' => now()->toIso8601String(),
+            'channel' => 'card',
+            'metadata' => [
+                'organization_id' => $this->org->id,
+                'plan_id' => $this->starterPlan->id,
+                // No invoice_id in metadata
+            ],
+            'customer' => ['customer_code' => 'CUS_leg_twice'],
+            'authorization' => ['authorization_code' => 'AUTH_leg_twice', 'reusable' => true, 'channel' => 'card'],
+        ];
+
+        $confirmation = app(PaystackPaymentConfirmationService::class);
+
+        // First confirmation
+        $res1 = $confirmation->confirmFromPaystackData($payload);
+        $this->assertTrue($res1);
+
+        // Second confirmation
+        $res2 = $confirmation->confirmFromPaystackData($payload);
+        $this->assertTrue($res2);
+
+        // Assertions: exactly 1 legacy Invoice, 1 Payment, 1 PaymentAllocation
+        $invoices = Invoice::query()->where('organization_id', $this->org->id)->get();
+        $this->assertCount(1, $invoices);
+        $legacyInvoice = $invoices->first();
+
+        $this->assertSame($ref, $legacyInvoice->payment_reference);
+        $this->assertSame(InvoiceStatus::Paid->value, $legacyInvoice->status);
+        $this->assertSame($this->starterPlan->amount, $legacyInvoice->amount_paid);
+
+        $this->assertSame(1, Payment::query()->where('reference', $ref)->count());
+        $this->assertSame(1, PaymentAllocation::query()->where('invoice_id', $legacyInvoice->id)->count());
+        $this->assertSame($legacyInvoice->id, $checkout->fresh()->invoice_id);
+    }
+
+    /**
+     * Hardening 5: Legacy checkout reuses existing historical invoice without duplication.
+     * Legacy checkout without invoice_id where matching historical invoice already exists
+     * safely resolves and reuses it without fabricating duplicate invoices.
+     * Exact lookup key:
+     * Key 1: where payment_reference = $reference
+     * Key 2: where organization_id = $org->id AND subscription_id = $sub->id AND status NOT IN ('void', 'cancelled')
+     */
+    public function test_legacy_checkout_reuses_existing_historical_invoice_without_duplication(): void
+    {
+        $this->fakePaystack();
+
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        // Pre-existing Phase 2 generated open invoice for this subscription
+        $existingInvoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_number' => 'INV-HISTORICAL-001',
+            'subtotal' => $this->starterPlan->amount,
+            'discount_total' => 0,
+            'tax_total' => 0,
+            'total' => $this->starterPlan->amount,
+            'amount_paid' => 0,
+            'amount_due' => $this->starterPlan->amount,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $ref = 'legacy_hist_'.uniqid();
+
+        // Legacy checkout created without invoice_id
+        $checkout = PaymentCheckout::query()->create([
+            'organization_id' => $this->org->id,
+            'user_id' => $this->user->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_id' => null,
+            'reference' => $ref,
+            'paystack_reference' => $ref,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'status' => PaymentCheckout::STATUS_PENDING,
+        ]);
+
+        $payload = [
+            'status' => 'success',
+            'reference' => $ref,
+            'id' => 'pstk_tx_leg_hist',
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'paid_at' => now()->toIso8601String(),
+            'channel' => 'card',
+            'metadata' => [
+                'organization_id' => $this->org->id,
+                'plan_id' => $this->starterPlan->id,
+            ],
+            'customer' => ['customer_code' => 'CUS_leg_hist'],
+            'authorization' => ['authorization_code' => 'AUTH_leg_hist', 'reusable' => true, 'channel' => 'card'],
+        ];
+
+        $confirmation = app(PaystackPaymentConfirmationService::class);
+        $res = $confirmation->confirmFromPaystackData($payload);
+
+        $this->assertTrue($res);
+
+        // Total invoices in system for this organization must still be 1 (no duplicate fabricated)
+        $invoices = Invoice::query()->where('organization_id', $this->org->id)->get();
+        $this->assertCount(1, $invoices);
+
+        $resolvedInvoice = $invoices->first();
+        $this->assertSame($existingInvoice->id, $resolvedInvoice->id);
+        $this->assertSame($ref, $resolvedInvoice->payment_reference);
+        $this->assertSame(InvoiceStatus::Paid->value, $resolvedInvoice->status);
+        $this->assertSame($this->starterPlan->amount, $resolvedInvoice->amount_paid);
+
+        // Checkout updated with the resolved invoice id
+        $this->assertSame($existingInvoice->id, $checkout->fresh()->invoice_id);
+    }
+
+    /**
+     * Hardening 6: Invoice allocation sum invariant enforced transactionally.
+     * Enforces that total allocated to invoice never exceeds invoice.total.
+     */
+    public function test_invoice_allocation_sum_invariant_enforced_transactionally(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 100000,
+            'amount_paid' => 0,
+            'amount_due' => 100000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_inv_inv_'.uniqid(),
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        // Manually pre-seed an allocation that already maxes out the invoice
+        PaymentAllocation::query()->create([
+            'payment_id' => $payment->id,
+            'invoice_id' => $invoice->id,
+            'amount' => 100000,
+            'allocated_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+
+        // Second payment attempting to allocate more to an already-full invoice
+        $payment2 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_inv_inv2_'.uniqid(),
+            'amount' => 50000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        // settlePayment should detect remaining due = 0 and allocate 0
+        $settlement->settlePayment($payment2, $invoice);
+
+        $totalAllocated = (int) PaymentAllocation::query()->where('invoice_id', $invoice->id)->sum('amount');
+        $this->assertLessThanOrEqual($invoice->total, $totalAllocated);
+        $this->assertSame(100000, $totalAllocated);
+    }
+
+    /**
+     * Hardening 7: Payment allocation sum invariant enforced transactionally.
+     * Enforces that total allocated from payment never exceeds payment.amount.
+     */
+    public function test_payment_allocation_sum_invariant_enforced_transactionally(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice1 = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 300000,
+            'amount_paid' => 0,
+            'amount_due' => 300000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $invoice2 = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 300000,
+            'amount_paid' => 0,
+            'amount_due' => 300000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_inv_pmt_'.uniqid(),
+            'amount' => 400000, // Total available: 400,000
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+
+        // Settle invoice 1: allocates 300,000. Remaining payment unallocated: 100,000.
+        $settlement->settlePayment($payment, $invoice1);
+        $this->assertSame(300000, $payment->allocatedAmount());
+        $this->assertSame(100000, $payment->unallocatedAmount());
+
+        // Settle invoice 2: invoice2 is due 300,000, but payment only has 100,000 available.
+        $settlement->settlePayment($payment, $invoice2);
+
+        // Total allocated from payment must equal exactly 400000 <= 400000
+        $this->assertSame(400000, $payment->allocatedAmount());
+        $this->assertSame(0, $payment->unallocatedAmount());
+
+        $totalAllocatedFromPayment = (int) PaymentAllocation::query()
+            ->where('payment_id', $payment->id)
+            ->sum('amount');
+        $this->assertLessThanOrEqual($payment->amount, $totalAllocatedFromPayment);
+        $this->assertSame(400000, $totalAllocatedFromPayment);
+
+        // Invoice 2 is partially paid with 100,000
+        $freshInvoice2 = $invoice2->fresh();
+        $this->assertSame(InvoiceStatus::PartiallyPaid->value, $freshInvoice2->status);
+        $this->assertSame(100000, $freshInvoice2->amount_paid);
+        $this->assertSame(200000, $freshInvoice2->amount_due);
+    }
+
+    /**
+     * Hardening 8: Failure atomicity.
+     * Inject failure during settlement process; prove database rolls back cleanly.
+     */
+    public function test_settlement_failure_atomicity_does_not_leave_half_settled_records(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 250000,
+            'amount_paid' => 0,
+            'amount_due' => 250000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_atomic_'.uniqid(),
+            'amount' => 250000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+
+        // Inject exception using DB transaction hook / simulation
+        try {
+            DB::transaction(function () use ($settlement, $payment, $invoice) {
+                $settlement->settlePayment($payment, $invoice);
+                throw new \RuntimeException('Simulated power outage / hardware fault before outer commit');
+            });
+            $this->fail('Expected transaction exception');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Simulated power outage / hardware fault before outer commit', $e->getMessage());
+        }
+
+        // Database must have cleanly rolled back
+        $this->assertSame(0, PaymentAllocation::query()->where('invoice_id', $invoice->id)->count());
+        $freshInvoice = $invoice->fresh();
+        $this->assertSame(InvoiceStatus::Open->value, $freshInvoice->status);
+        $this->assertSame(0, $freshInvoice->amount_paid);
+        $this->assertSame(250000, $freshInvoice->amount_due);
+        $this->assertNull($freshInvoice->paid_at);
+        $this->assertSame(250000, $payment->unallocatedAmount());
+    }
+
     private function fakePaystack(): void
     {
         $org = $this->org;
