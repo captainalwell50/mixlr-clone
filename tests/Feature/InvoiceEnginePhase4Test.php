@@ -1626,7 +1626,7 @@ PHP;
 
         $this->artisan('billing:backfill-subscription-entitlements')
             ->expectsOutputToContain('EXECUTING DRY-RUN')
-            ->expectsOutputToContain('WOULD APPLY (Legacy Migration Entitlement)')
+            ->expectsOutputToContain('WOULD APPLY (Admin Complimentary Entitlement)')
             ->assertExitCode(0);
 
         $this->assertEquals(0, SubscriptionEntitlement::query()->count());
@@ -1689,9 +1689,9 @@ PHP;
         $this->assertTrue($subA->hasCurrentEntitlement());
         $this->assertEquals(SubscriptionEntitlement::SOURCE_INVOICE, $subA->currentEntitlement()->source);
 
-        // Sub C got legacy migration entitlement
+        // Sub C got admin complimentary entitlement
         $this->assertTrue($subC->hasCurrentEntitlement());
-        $this->assertEquals(SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION, $subC->currentEntitlement()->source);
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_ADMIN, $subC->currentEntitlement()->source);
 
         // Sub D was NOT granted (ambiguous)
         $this->assertFalse($subD->hasCurrentEntitlement());
@@ -1751,5 +1751,139 @@ PHP;
         $this->assertNotNull($current);
         $this->assertEquals($entB->id, $current->id);
         $this->assertEquals($this->proPlan->id, $current->plan_id);
+    }
+
+    public function test_grant_admin_entitlement_command_requires_ends_at(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+
+        $this->artisan('billing:grant-admin-entitlement', ['subscription' => $sub->id])
+            ->expectsOutputToContain('The --ends-at option is strictly required')
+            ->assertExitCode(1);
+    }
+
+    public function test_grant_admin_entitlement_command_dry_run_does_not_mutate(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+
+        $this->artisan('billing:grant-admin-entitlement', [
+            'subscription' => $sub->id,
+            '--ends-at' => '2026-11-30 23:59:59',
+            '--dry-run' => true,
+        ])
+            ->expectsOutputToContain('DRY-RUN COMPLETE')
+            ->assertExitCode(0);
+
+        $this->assertFalse($sub->hasCurrentEntitlement());
+        $this->assertEquals(0, SubscriptionEntitlement::query()->count());
+    }
+
+    public function test_grant_admin_entitlement_command_applies_explicit_operator_end_date(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update([
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => null,
+        ]);
+
+        $this->artisan('billing:grant-admin-entitlement', [
+            'subscription' => $sub->id,
+            '--ends-at' => '2026-11-30 23:59:59',
+            '--reason' => 'legacy_access_continuity',
+        ])
+            ->expectsOutputToContain('SUCCESS: Administrative entitlement granted')
+            ->assertExitCode(0);
+
+        $ent = $sub->fresh()->currentEntitlement();
+        $this->assertNotNull($ent);
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_ADMIN, $ent->source);
+        $this->assertNull($ent->invoice_id);
+        $this->assertEquals('2026-11-30 23:59:59', $ent->ends_at->toDateTimeString());
+        $this->assertEquals('legacy_access_continuity', $ent->metadata['reason']);
+        $this->assertEquals('phase4', $ent->metadata['migration_version']);
+        $this->assertNull($ent->metadata['previous_renews_at']);
+
+        // Check renews_at synchronized
+        $this->assertEquals('2026-11-30 23:59:59', $sub->fresh()->renews_at->toDateTimeString());
+        $this->assertTrue($sub->fresh()->allowsBroadcast());
+    }
+
+    public function test_production_reconciliation_flow_achieves_perfect_parity(): void
+    {
+        config(['billing.entitlement_enforcement' => false]);
+
+        // 9 cancelled subscriptions (representing production subscriptions 1, 3, 4, 5, 6, 9, 10, 11, 12)
+        for ($i = 1; $i <= 9; $i++) {
+            $org = Organization::query()->create(['name' => "Cancelled Org {$i}", 'slug' => "cancelled-{$i}-".uniqid()]);
+            Subscription::query()->create([
+                'organization_id' => $org->id,
+                'plan_id' => $this->freePlan->id,
+                'status' => SubscriptionStatus::Cancelled,
+                'trial_ends_at' => now()->subDays(10),
+                'ends_at' => now()->subDays(10),
+            ]);
+        }
+
+        // 2 PIWC subscriptions with proven renews_at (Subscriptions 7 & 8)
+        $piwc1Org = Organization::query()->create(['name' => 'PIWC 1', 'slug' => 'piwc-1-'.uniqid()]);
+        $piwc1Sub = Subscription::query()->create([
+            'organization_id' => $piwc1Org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => Carbon::parse('2026-11-17 14:34:33'),
+            'updated_at' => Carbon::parse('2026-10-17 14:34:33'),
+        ]);
+
+        $piwc2Org = Organization::query()->create(['name' => 'PIWC 2', 'slug' => 'piwc-2-'.uniqid()]);
+        $piwc2Sub = Subscription::query()->create([
+            'organization_id' => $piwc2Org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => Carbon::parse('2026-11-17 14:34:50'),
+            'updated_at' => Carbon::parse('2026-10-17 14:34:50'),
+        ]);
+
+        // 1 MTLH subscription with active status but renews_at = NULL (Subscription 2)
+        $mtlhOrg = Organization::query()->create(['name' => 'MTLH Glorious Church', 'slug' => 'mtlh-'.uniqid()]);
+        $mtlhSub = Subscription::query()->create([
+            'organization_id' => $mtlhOrg->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => null,
+        ]);
+
+        // Step 1: Parity before backfill
+        $this->artisan('billing:audit-entitlement-parity')
+            ->expectsOutputToContain('MATCH_ALLOWED:              0')
+            ->expectsOutputToContain('MATCH_DENIED:               9')
+            ->expectsOutputToContain('OLD_ALLOWED_NEW_DENIED:     3')
+            ->assertExitCode(0);
+
+        // Step 2: Backfill PIWC (Case B Admin Complimentary)
+        $this->artisan('billing:backfill-subscription-entitlements', ['--apply' => true])
+            ->expectsOutputToContain('Case B (Admin Complimentary):       2')
+            ->expectsOutputToContain('Case D (Ambiguous - Review Req):   1')
+            ->assertExitCode(0);
+
+        // Sub 7 & 8 have source = admin
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_ADMIN, $piwc1Sub->fresh()->currentEntitlement()->source);
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_ADMIN, $piwc2Sub->fresh()->currentEntitlement()->source);
+
+        // Step 3: Operator grants explicit admin entitlement to MTLH
+        $this->artisan('billing:grant-admin-entitlement', [
+            'subscription' => $mtlhSub->id,
+            '--ends-at' => '2026-11-30 23:59:59',
+            '--reason' => 'legacy_access_continuity',
+        ])->assertExitCode(0);
+
+        // Step 4: Final parity audit must achieve exact required parity:
+        // MATCH_ALLOWED = 3, MATCH_DENIED = 9, OLD_ALLOWED_NEW_DENIED = 0, OLD_DENIED_NEW_ALLOWED = 0
+        $this->artisan('billing:audit-entitlement-parity')
+            ->expectsOutputToContain('MATCH_ALLOWED:              3')
+            ->expectsOutputToContain('MATCH_DENIED:               9')
+            ->expectsOutputToContain('OLD_ALLOWED_NEW_DENIED:     0')
+            ->expectsOutputToContain('OLD_DENIED_NEW_ALLOWED:     0')
+            ->expectsOutputToContain('PARITY PERFECT')
+            ->assertExitCode(0);
     }
 }

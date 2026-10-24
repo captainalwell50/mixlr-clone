@@ -116,8 +116,10 @@ class SubscriptionEntitlementService
         ?DateTimeInterface $startsAt = null,
         ?DateTimeInterface $endsAt = null,
         ?string $reason = null,
+        array $metadata = [],
+        ?Subscription $subscription = null,
     ): SubscriptionEntitlement {
-        $subscription = $organization->subscription;
+        $subscription = $subscription ?? $organization->subscription;
         if ($subscription === null) {
             $subscription = Subscription::query()->create([
                 'organization_id' => $organization->id,
@@ -144,7 +146,7 @@ class SubscriptionEntitlementService
             return $existing;
         }
 
-        return DB::transaction(function () use ($organization, $subscription, $plan, $start, $end, $reason): SubscriptionEntitlement {
+        return DB::transaction(function () use ($organization, $subscription, $plan, $start, $end, $reason, $metadata): SubscriptionEntitlement {
             // Idempotency check 2: inside transaction lock
             $existing = SubscriptionEntitlement::query()
                 ->where('subscription_id', $subscription->id)
@@ -170,9 +172,9 @@ class SubscriptionEntitlementService
                     'ends_at' => $end,
                     'granted_at' => now(),
                     'source' => SubscriptionEntitlement::SOURCE_ADMIN,
-                    'metadata' => [
+                    'metadata' => array_merge([
                         'reason' => $reason ?? 'admin_assignment',
-                    ],
+                    ], $metadata),
                 ]);
             } catch (UniqueConstraintViolationException $e) {
                 return SubscriptionEntitlement::query()

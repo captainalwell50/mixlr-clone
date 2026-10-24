@@ -141,9 +141,9 @@ class BackfillSubscriptionEntitlementsCommand extends Command
                 continue;
             }
 
-            // 5. CASE C: Legacy legitimate active paid subscription with proven renews_at
+            // 5. CASE B/C: Legacy active paid subscription with proven renews_at (Administrative assignment)
             if ($sub->renews_at !== null && $plan !== null) {
-                $counts['case_c_legacy_migration']++;
+                $counts['case_b_admin_comp']++;
                 $end = $sub->renews_at->copy();
                 // If updated_at is within an interval before renews_at, use it as start; otherwise calculate period start
                 $start = ($sub->updated_at && $sub->updated_at->lt($end))
@@ -156,13 +156,14 @@ class BackfillSubscriptionEntitlementsCommand extends Command
 
                 if ($apply) {
                     try {
-                        $service->grantLegacyMigration(
+                        $service->grantAdminComplimentary(
                             organization: $org,
                             plan: $plan,
                             startsAt: $start,
                             endsAt: $end,
+                            reason: 'legacy_admin_assignment',
                             metadata: [
-                                'migration_version' => '1.0',
+                                'migration_version' => 'phase4',
                                 'previous_subscription_status' => $sub->status->value,
                                 'previous_plan_id' => $sub->plan_id,
                                 'previous_renews_at' => $sub->renews_at->toIso8601String(),
@@ -170,13 +171,13 @@ class BackfillSubscriptionEntitlementsCommand extends Command
                             ],
                             subscription: $sub,
                         );
-                        $action = 'APPLIED (Legacy Migration Entitlement)';
+                        $action = 'APPLIED (Admin Complimentary Entitlement)';
                     } catch (\Throwable $e) {
                         $counts['errors']++;
                         $action = "ERROR: {$e->getMessage()}";
                     }
                 } else {
-                    $action = 'WOULD APPLY (Legacy Migration Entitlement)';
+                    $action = 'WOULD APPLY (Admin Complimentary Entitlement)';
                 }
 
                 $rows[] = [
@@ -184,7 +185,7 @@ class BackfillSubscriptionEntitlementsCommand extends Command
                     'Org' => $org?->name ?? "Org #{$sub->organization_id}",
                     'Plan' => $plan->name,
                     'Status' => $sub->status->value,
-                    'Case' => 'Case C (Legacy Migration)',
+                    'Case' => 'Case B (Admin Assignment)',
                     'Action' => $action,
                     'Period' => "{$start->format('Y-m-d H:i')} to {$end->format('Y-m-d H:i')}",
                 ];
