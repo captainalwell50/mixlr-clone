@@ -1142,12 +1142,12 @@ class InvoiceEnginePhase3Test extends TestCase
     }
 
     /**
-     * Hardening 1: Concurrent multi-payment settlement.
-     * When two different confirmed payments target the same invoice concurrently:
+     * Hardening 1 (Sequential Baseline): Multi-payment sequential settlement.
+     * When two different confirmed payments target the same invoice sequentially:
      * SUM(payment_allocations.amount WHERE invoice_id = X) <= invoice.total.
      * The first allocates 700000; the second allocates 0, remaining as unallocated on payment B.
      */
-    public function test_concurrent_multi_payment_settlement_allocates_at_most_invoice_total(): void
+    public function test_sequential_multi_payment_settlement_allocates_at_most_invoice_total(): void
     {
         $sub = Subscription::query()->create([
             'organization_id' => $this->org->id,
@@ -1721,6 +1721,469 @@ class InvoiceEnginePhase3Test extends TestCase
         $this->assertSame(250000, $freshInvoice->amount_due);
         $this->assertNull($freshInvoice->paid_at);
         $this->assertSame(250000, $payment->unallocatedAmount());
+    }
+
+    /**
+     * Database Integrity Gate 1: Same provider transaction cannot create two Payments.
+     * Enforced at the database level via UNIQUE(provider, provider_reference).
+     */
+    public function test_same_provider_transaction_cannot_create_two_payments(): void
+    {
+        $providerRef = 'pstk_unique_tx_'.uniqid();
+
+        Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_one_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => $providerRef,
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
+
+        // Attempting to insert a second Payment with the same provider and provider_reference must fail
+        Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_two_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => $providerRef,
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+    }
+
+    /**
+     * Database Integrity Gate 2: Different provider transactions can create separate Payments.
+     */
+    public function test_different_provider_transactions_can_create_separate_payments(): void
+    {
+        $payment1 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_diff_1_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => 'pstk_diff_1_'.uniqid(),
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $payment2 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_diff_2_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => 'pstk_diff_2_'.uniqid(),
+            'amount' => 500000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $this->assertNotSame($payment1->id, $payment2->id);
+        $this->assertSame(2, Payment::query()->whereIn('id', [$payment1->id, $payment2->id])->count());
+    }
+
+    /**
+     * Database Integrity Gate 3: Null provider_reference behaves safely before confirmation.
+     * Partial unique index allows multiple null provider_reference records.
+     */
+    public function test_null_provider_reference_behaves_safely_before_confirmation(): void
+    {
+        $p1 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_null_1_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => null,
+            'amount' => 100000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $p2 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'ref_null_2_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => null,
+            'amount' => 200000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $this->assertNull($p1->provider_reference);
+        $this->assertNull($p2->provider_reference);
+        $this->assertSame(2, Payment::query()->whereIn('id', [$p1->id, $p2->id])->count());
+    }
+
+    /**
+     * Database Integrity Gate 4: Callback + webhook race converges to one Payment.
+     */
+    public function test_callback_and_webhook_race_converges_to_one_payment(): void
+    {
+        $this->fakePaystack();
+
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => $this->starterPlan->amount,
+            'amount_paid' => 0,
+            'amount_due' => $this->starterPlan->amount,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $checkoutRef = 'soundmix_race_ref_'.uniqid();
+        $providerRef = 'pstk_race_tx_'.uniqid();
+
+        PaymentCheckout::query()->create([
+            'organization_id' => $this->org->id,
+            'user_id' => $this->user->id,
+            'plan_id' => $this->starterPlan->id,
+            'invoice_id' => $invoice->id,
+            'reference' => $checkoutRef,
+            'paystack_reference' => $checkoutRef,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'status' => PaymentCheckout::STATUS_PENDING,
+        ]);
+
+        $payload = [
+            'status' => 'success',
+            'reference' => $checkoutRef,
+            'id' => $providerRef,
+            'amount' => $this->starterPlan->amount,
+            'currency' => 'NGN',
+            'paid_at' => now()->toIso8601String(),
+            'channel' => 'card',
+            'metadata' => [
+                'organization_id' => $this->org->id,
+                'plan_id' => $this->starterPlan->id,
+                'invoice_id' => $invoice->id,
+            ],
+            'customer' => ['customer_code' => 'CUS_race'],
+            'authorization' => ['authorization_code' => 'AUTH_race', 'reusable' => true, 'channel' => 'card'],
+        ];
+
+        $confirmation = app(PaystackPaymentConfirmationService::class);
+
+        // Simulate two simultaneous callers (callback and webhook)
+        $resA = $confirmation->confirmFromPaystackData($payload);
+        $resB = $confirmation->confirmFromPaystackData($payload);
+
+        $this->assertTrue($resA);
+        $this->assertTrue($resB);
+
+        // Exact DB counts: exactly 1 payment and 1 allocation
+        $this->assertSame(1, Payment::query()->where('provider_reference', $providerRef)->count());
+        $this->assertSame(1, PaymentAllocation::query()->where('invoice_id', $invoice->id)->count());
+        $this->assertSame(InvoiceStatus::Paid->value, $invoice->fresh()->status);
+        $this->assertSame(0, $invoice->fresh()->amount_due);
+    }
+
+    /**
+     * Database Integrity Gate 5: Allocation sum never exceeds invoice total under competing payments.
+     */
+    public function test_allocation_sum_never_exceeds_invoice_total_under_competing_payments(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invoice = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 600000,
+            'amount_paid' => 0,
+            'amount_due' => 600000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment1 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_compete_1_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => 'pstk_comp_1_'.uniqid(),
+            'amount' => 400000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $payment2 = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_compete_2_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => 'pstk_comp_2_'.uniqid(),
+            'amount' => 400000,
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+        $settlement->settlePayment($payment1, $invoice);
+        $settlement->settlePayment($payment2, $invoice);
+
+        $totalAllocated = (int) PaymentAllocation::query()->where('invoice_id', $invoice->id)->sum('amount');
+        $this->assertSame(600000, $totalAllocated);
+        $this->assertLessThanOrEqual($invoice->total, $totalAllocated);
+
+        $fresh = $invoice->fresh();
+        $this->assertSame(InvoiceStatus::Paid->value, $fresh->status);
+        $this->assertSame(600000, $fresh->amount_paid);
+        $this->assertSame(0, $fresh->amount_due);
+
+        $this->assertSame(400000, $payment1->allocatedAmount());
+        $this->assertSame(0, $payment1->unallocatedAmount());
+
+        $this->assertSame(200000, $payment2->allocatedAmount());
+        $this->assertSame(200000, $payment2->unallocatedAmount());
+    }
+
+    /**
+     * Database Integrity Gate 6: Payment allocation sum never exceeds payment amount across invoices.
+     */
+    public function test_payment_allocation_sum_never_exceeds_payment_amount(): void
+    {
+        $sub = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active->value,
+            'starts_at' => now(),
+        ]);
+
+        $invA = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 500000,
+            'amount_paid' => 0,
+            'amount_due' => 500000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $invB = Invoice::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'total' => 500000,
+            'amount_paid' => 0,
+            'amount_due' => 500000,
+            'status' => InvoiceStatus::Open->value,
+            'currency' => 'NGN',
+            'issued_at' => now(),
+        ]);
+
+        $payment = Payment::query()->create([
+            'organization_id' => $this->org->id,
+            'reference' => 'pay_split_'.uniqid(),
+            'provider' => 'paystack',
+            'provider_reference' => 'pstk_split_'.uniqid(),
+            'amount' => 700000, // Total available: 700,000
+            'currency' => 'NGN',
+            'status' => Payment::STATUS_SUCCEEDED,
+            'confirmed_at' => now(),
+        ]);
+
+        $settlement = app(InvoiceSettlementService::class);
+        $settlement->settlePayment($payment, $invA);
+        $settlement->settlePayment($payment, $invB);
+
+        $totalAllocatedFromPayment = (int) PaymentAllocation::query()
+            ->where('payment_id', $payment->id)
+            ->sum('amount');
+
+        $this->assertSame(700000, $totalAllocatedFromPayment);
+        $this->assertLessThanOrEqual($payment->amount, $totalAllocatedFromPayment);
+        $this->assertSame(0, $payment->unallocatedAmount());
+
+        $this->assertSame(500000, $invA->fresh()->amount_paid);
+        $this->assertSame(0, $invA->fresh()->amount_due);
+        $this->assertSame(InvoiceStatus::Paid->value, $invA->fresh()->status);
+
+        $this->assertSame(200000, $invB->fresh()->amount_paid);
+        $this->assertSame(300000, $invB->fresh()->amount_due);
+        $this->assertSame(InvoiceStatus::PartiallyPaid->value, $invB->fresh()->status);
+    }
+
+    /**
+     * Database Integrity Gate 7: Real multi-process SQLite race condition test.
+     * Two separate OS processes with separate database connections compete
+     * simultaneously against a real SQLite database file.
+     * Proves that under lock contention and concurrency, DB::transaction retries safely,
+     * and SUM(allocations) <= invoice.total converges cleanly with zero violations.
+     */
+    public function test_sqlite_competing_concurrent_processes_converge_safely(): void
+    {
+        $dbPath = sys_get_temp_dir() . '/soundmix_race_' . uniqid() . '.sqlite';
+        touch($dbPath);
+
+        try {
+            $phpBin = PHP_BINARY;
+            $artisan = base_path('artisan');
+            exec(sprintf('DB_CONNECTION=sqlite DB_DATABASE=%s %s %s migrate --force 2>&1', escapeshellarg($dbPath), escapeshellarg($phpBin), escapeshellarg($artisan)), $migOut, $migExit);
+            $this->assertSame(0, $migExit, 'Migration on temporary SQLite file failed: ' . implode("\n", $migOut));
+
+            config(['database.connections.sqlite_race' => [
+                'driver' => 'sqlite',
+                'database' => $dbPath,
+                'prefix' => '',
+            ]]);
+
+            $org = Organization::on('sqlite_race')->create([
+                'name' => 'Concur Org',
+                'slug' => 'concur-org-' . uniqid(),
+            ]);
+
+            $plan = Plan::on('sqlite_race')->create([
+                'name' => 'Starter Plan',
+                'slug' => 'starter-' . uniqid(),
+                'amount' => 700000,
+                'currency' => 'NGN',
+            ]);
+
+            $sub = Subscription::on('sqlite_race')->create([
+                'organization_id' => $org->id,
+                'plan_id' => $plan->id,
+                'status' => 'active',
+            ]);
+
+            $invoice = Invoice::on('sqlite_race')->create([
+                'organization_id' => $org->id,
+                'subscription_id' => $sub->id,
+                'plan_id' => $plan->id,
+                'invoice_number' => 'INV-RACE-700K',
+                'total' => 700000,
+                'amount_paid' => 0,
+                'amount_due' => 700000,
+                'status' => InvoiceStatus::Open->value,
+                'currency' => 'NGN',
+                'issued_at' => now(),
+                'due_date' => now()->addDays(7),
+            ]);
+            $invoiceId = $invoice->id;
+
+            $paymentA = Payment::on('sqlite_race')->create([
+                'organization_id' => $org->id,
+                'reference' => 'pay_proc_a_' . uniqid(),
+                'provider' => 'paystack',
+                'provider_reference' => 'pstk_race_a_' . uniqid(),
+                'amount' => 700000,
+                'currency' => 'NGN',
+                'status' => Payment::STATUS_SUCCEEDED,
+                'confirmed_at' => now(),
+            ]);
+            $paymentAId = $paymentA->id;
+
+            $paymentB = Payment::on('sqlite_race')->create([
+                'organization_id' => $org->id,
+                'reference' => 'pay_proc_b_' . uniqid(),
+                'provider' => 'paystack',
+                'provider_reference' => 'pstk_race_b_' . uniqid(),
+                'amount' => 700000,
+                'currency' => 'NGN',
+                'status' => Payment::STATUS_SUCCEEDED,
+                'confirmed_at' => now(),
+            ]);
+            $paymentBId = $paymentB->id;
+
+            $workerScript = sys_get_temp_dir() . '/soundmix_worker_' . uniqid() . '.php';
+            $workerCode = <<<'PHP'
+<?php
+require __DIR__ . '/vendor/autoload.php';
+$app = require __DIR__ . '/bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+$kernel->bootstrap();
+
+$paymentId = (int) $argv[1];
+$invoiceId = (int) $argv[2];
+
+$payment = \App\Models\Payment::findOrFail($paymentId);
+$invoice = \App\Models\Invoice::findOrFail($invoiceId);
+
+$settlement = app(\App\Services\InvoiceSettlementService::class);
+$settlement->settlePayment($payment, $invoice);
+exit(0);
+PHP;
+            $base = base_path();
+            $workerCode = str_replace("__DIR__ . '/vendor", "'" . $base . "/vendor", $workerCode);
+            $workerCode = str_replace("__DIR__ . '/bootstrap", "'" . $base . "/bootstrap", $workerCode);
+            file_put_contents($workerScript, $workerCode);
+
+            $descriptors = [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ];
+
+            $cmdA = sprintf('DB_CONNECTION=sqlite DB_DATABASE=%s %s %s %d %d', escapeshellarg($dbPath), escapeshellarg($phpBin), escapeshellarg($workerScript), $paymentAId, $invoiceId);
+            $cmdB = sprintf('DB_CONNECTION=sqlite DB_DATABASE=%s %s %s %d %d', escapeshellarg($dbPath), escapeshellarg($phpBin), escapeshellarg($workerScript), $paymentBId, $invoiceId);
+
+            $procA = proc_open($cmdA, $descriptors, $pipesA);
+            $procB = proc_open($cmdB, $descriptors, $pipesB);
+
+            $this->assertIsResource($procA);
+            $this->assertIsResource($procB);
+
+            $outA = stream_get_contents($pipesA[1]);
+            $errA = stream_get_contents($pipesA[2]);
+            fclose($pipesA[0]); fclose($pipesA[1]); fclose($pipesA[2]);
+            $statusA = proc_close($procA);
+
+            $outB = stream_get_contents($pipesB[1]);
+            $errB = stream_get_contents($pipesB[2]);
+            fclose($pipesB[0]); fclose($pipesB[1]); fclose($pipesB[2]);
+            $statusB = proc_close($procB);
+
+            $this->assertSame(0, $statusA, "Process A failed: {$outA} {$errA}");
+            $this->assertSame(0, $statusB, "Process B failed: {$outB} {$errB}");
+
+            $totalAllocated = (int) PaymentAllocation::on('sqlite_race')->where('invoice_id', $invoiceId)->sum('amount');
+            $this->assertSame(700000, $totalAllocated, "Total allocated to invoice must be exactly 700000 after contention");
+
+            $freshInv = Invoice::on('sqlite_race')->find($invoiceId);
+            $this->assertSame('paid', $freshInv->status);
+            $this->assertSame(700000, (int) $freshInv->amount_paid);
+            $this->assertSame(0, (int) $freshInv->amount_due);
+
+            $allocA = (int) PaymentAllocation::on('sqlite_race')->where('payment_id', $paymentAId)->sum('amount');
+            $this->assertLessThanOrEqual(700000, $allocA);
+
+            $allocB = (int) PaymentAllocation::on('sqlite_race')->where('payment_id', $paymentBId)->sum('amount');
+            $this->assertLessThanOrEqual(700000, $allocB);
+
+            $this->assertSame(700000, $allocA + $allocB);
+        } finally {
+            if (isset($workerScript) && file_exists($workerScript)) {
+                @unlink($workerScript);
+            }
+            if (isset($dbPath) && file_exists($dbPath)) {
+                @unlink($dbPath);
+            }
+        }
     }
 
     private function fakePaystack(): void

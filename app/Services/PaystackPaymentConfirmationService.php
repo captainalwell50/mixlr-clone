@@ -216,34 +216,44 @@ class PaystackPaymentConfirmationService
                 ->first();
 
             if ($payment === null) {
-                $payment = Payment::query()->create([
-                    'organization_id' => $organization->id,
-                    'payment_attempt_id' => $attempt?->id,
-                    'reference' => $reference,
-                    'provider_reference' => $providerRef,
-                    'provider' => 'paystack',
-                    'amount' => $grossAmount,
-                    'currency' => $currency,
-                    'status' => Payment::STATUS_SUCCEEDED,
-                    'confirmed_at' => now(),
-                    'provider_payload' => [
-                        'customer_code' => data_get($data, 'customer.customer_code'),
-                        'channel' => data_get($data, 'channel'),
-                        'plan_code' => data_get($data, 'plan.plan_code'),
-                    ],
-                ]);
+                try {
+                    $payment = Payment::query()->create([
+                        'organization_id' => $organization->id,
+                        'payment_attempt_id' => $attempt?->id,
+                        'reference' => $reference,
+                        'provider_reference' => $providerRef !== '' ? $providerRef : null,
+                        'provider' => 'paystack',
+                        'amount' => $grossAmount,
+                        'currency' => $currency,
+                        'status' => Payment::STATUS_SUCCEEDED,
+                        'confirmed_at' => now(),
+                        'provider_payload' => [
+                            'customer_code' => data_get($data, 'customer.customer_code'),
+                            'channel' => data_get($data, 'channel'),
+                            'plan_code' => data_get($data, 'plan.plan_code'),
+                        ],
+                    ]);
 
-                if ($attempt !== null) {
-                    DB::afterCommit(function () use ($attempt, $payment) {
-                        try {
-                            \App\Events\PaymentAttemptSucceeded::dispatch($attempt, $payment);
-                        } catch (\Throwable $e) {
-                            Log::warning('PaymentAttemptSucceeded listener failed after commit', [
-                                'attempt_id' => $attempt->id,
-                                'error' => $e->getMessage(),
-                            ]);
-                        }
-                    });
+                    if ($attempt !== null) {
+                        DB::afterCommit(function () use ($attempt, $payment) {
+                            try {
+                                \App\Events\PaymentAttemptSucceeded::dispatch($attempt, $payment);
+                            } catch (\Throwable $e) {
+                                Log::warning('PaymentAttemptSucceeded listener failed after commit', [
+                                    'attempt_id' => $attempt->id,
+                                    'error' => $e->getMessage(),
+                                ]);
+                            }
+                        });
+                    }
+                } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+                    // Two concurrent confirmations raced and the other committed first
+                    $payment = Payment::query()
+                        ->where('reference', $reference)
+                        ->when($providerRef !== '' && $providerRef !== $reference, function ($q) use ($providerRef) {
+                            $q->orWhere('provider_reference', $providerRef);
+                        })
+                        ->firstOrFail();
                 }
             }
 
@@ -350,7 +360,7 @@ class PaystackPaymentConfirmationService
                     'error' => $e->getMessage(),
                 ]);
             }
-        });
+        }, 5);
 
         return true;
     }

@@ -62,14 +62,18 @@ class InvoiceSettlementService
                 $allocationAmount = min($outstandingDue, $availableFromPayment);
 
                 if ($allocationAmount > 0) {
-                    PaymentAllocation::create([
-                        'payment_id' => $payment->id,
-                        'payment_attempt_id' => $payment->payment_attempt_id,
-                        'invoice_id' => $invoice->id,
-                        'amount' => $allocationAmount,
-                        'allocated_at' => now(),
-                        'notes' => "Settlement from payment reference {$payment->reference}",
-                    ]);
+                    try {
+                        PaymentAllocation::create([
+                            'payment_id' => $payment->id,
+                            'payment_attempt_id' => $payment->payment_attempt_id,
+                            'invoice_id' => $invoice->id,
+                            'amount' => $allocationAmount,
+                            'allocated_at' => now(),
+                            'notes' => "Settlement from payment reference {$payment->reference}",
+                        ]);
+                    } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+                        // Concurrent execution already allocated this payment to this invoice
+                    }
                 }
             }
 
