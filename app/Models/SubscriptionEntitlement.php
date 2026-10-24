@@ -15,6 +15,7 @@ class SubscriptionEntitlement extends Model
     public const SOURCE_INVOICE = 'invoice';
     public const SOURCE_ADMIN = 'admin';
     public const SOURCE_MANUAL = 'manual';
+    public const SOURCE_LEGACY_MIGRATION = 'legacy_migration';
 
     protected $fillable = [
         'organization_id',

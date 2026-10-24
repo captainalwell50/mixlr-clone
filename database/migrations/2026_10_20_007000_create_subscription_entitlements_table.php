@@ -41,10 +41,18 @@ return new class extends Migration
             'ON subscription_entitlements (subscription_id, starts_at, ends_at) ' .
             "WHERE source = 'admin' AND revoked_at IS NULL"
         );
+
+        // Invariant 3: one active legacy migration period per subscription
+        DB::statement(
+            'CREATE UNIQUE INDEX IF NOT EXISTS subscription_entitlements_legacy_period_unique ' .
+            'ON subscription_entitlements (subscription_id, starts_at, ends_at) ' .
+            "WHERE source = 'legacy_migration' AND revoked_at IS NULL"
+        );
     }
 
     public function down(): void
     {
+        DB::statement('DROP INDEX IF EXISTS subscription_entitlements_legacy_period_unique');
         DB::statement('DROP INDEX IF EXISTS subscription_entitlements_admin_period_unique');
         DB::statement('DROP INDEX IF EXISTS subscription_entitlements_invoice_unique');
         Schema::dropIfExists('subscription_entitlements');

@@ -47,7 +47,10 @@ class InvoiceEnginePhase4Test extends TestCase
     {
         parent::setUp();
 
-        config(['services.paystack.secret_key' => 'sk_test_secret']);
+        config([
+            'services.paystack.secret_key' => 'sk_test_secret',
+            'billing.entitlement_enforcement' => true,
+        ]);
 
         $this->user = User::factory()->create(['is_admin' => false]);
         $this->org = Organization::query()->create([
@@ -1546,5 +1549,207 @@ PHP;
         // When sub2's entitlement is revoked, it no longer grants access
         $ent2->revoke('admin_revocation');
         $this->assertFalse($sub2->fresh()->hasCurrentEntitlement());
+    }
+
+    public function test_shadow_mode_preserves_legacy_allows_broadcast_when_enforcement_disabled(): void
+    {
+        config(['billing.entitlement_enforcement' => false]);
+
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update(['status' => SubscriptionStatus::Active]);
+
+        // Has 0 entitlement rows
+        $this->assertFalse($sub->hasCurrentEntitlement());
+        $this->assertFalse($sub->entitlementAllowsBroadcast());
+
+        // In shadow mode (enforcement false), legacy broadcast access remains active
+        $this->assertTrue($sub->legacyAllowsBroadcast());
+        $this->assertTrue($sub->allowsBroadcast());
+
+        // When enforcement is turned on, broadcast is denied until entitled
+        config(['billing.entitlement_enforcement' => true]);
+        $this->assertFalse($sub->allowsBroadcast());
+    }
+
+    public function test_parity_audit_command_correctly_classifies_all_subscribers(): void
+    {
+        config(['billing.entitlement_enforcement' => false]);
+
+        // Sub 1: Active legacy without entitlement -> OLD_ALLOWED_NEW_DENIED
+        $sub1 = $this->createSubscription($this->starterPlan);
+        $sub1->update(['status' => SubscriptionStatus::Active]);
+
+        // Sub 2: Cancelled without entitlement -> MATCH_DENIED
+        $sub2 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->freePlan->id,
+            'status' => SubscriptionStatus::Cancelled,
+            'trial_ends_at' => now()->subDays(5),
+            'ends_at' => now()->subDays(5),
+        ]);
+
+        // Sub 3: Active with valid entitlement -> MATCH_ALLOWED
+        $sub3 = Subscription::query()->create([
+            'organization_id' => $this->org->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+        ]);
+        SubscriptionEntitlement::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub3->id,
+            'plan_id' => $this->starterPlan->id,
+            'starts_at' => now()->subDays(2),
+            'ends_at' => now()->addDays(20),
+            'granted_at' => now(),
+            'source' => SubscriptionEntitlement::SOURCE_ADMIN,
+        ]);
+
+        $this->artisan('billing:audit-entitlement-parity')
+            ->expectsOutputToContain('--- Parity Audit Summary ---')
+            ->expectsOutputToContain('MATCH_ALLOWED:              1')
+            ->expectsOutputToContain('MATCH_DENIED:               1')
+            ->expectsOutputToContain('OLD_ALLOWED_NEW_DENIED:     1')
+            ->expectsOutputToContain('OLD_DENIED_NEW_ALLOWED:     0')
+            ->assertExitCode(0);
+    }
+
+    public function test_backfill_command_dry_run_does_not_mutate_database(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update([
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => now()->addDays(15),
+            'updated_at' => now()->subDays(15),
+        ]);
+
+        $this->assertEquals(0, SubscriptionEntitlement::query()->count());
+
+        $this->artisan('billing:backfill-subscription-entitlements')
+            ->expectsOutputToContain('EXECUTING DRY-RUN')
+            ->expectsOutputToContain('WOULD APPLY (Legacy Migration Entitlement)')
+            ->assertExitCode(0);
+
+        $this->assertEquals(0, SubscriptionEntitlement::query()->count());
+    }
+
+    public function test_backfill_command_apply_creates_expected_entitlements_and_flags_ambiguous(): void
+    {
+        $orgA = Organization::query()->create(['name' => 'Org A', 'slug' => 'org-a-'.uniqid()]);
+        $orgC = Organization::query()->create(['name' => 'Org C', 'slug' => 'org-c-'.uniqid()]);
+        $orgD = Organization::query()->create(['name' => 'Org D', 'slug' => 'org-d-'.uniqid()]);
+
+        // 1. Settled invoice subscriber (Case A)
+        $subA = Subscription::query()->create([
+            'organization_id' => $orgA->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+        ]);
+        $invoice = Invoice::query()->create([
+            'invoice_number' => 'INV-BF-001',
+            'organization_id' => $orgA->id,
+            'subscription_id' => $subA->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => InvoiceStatus::Paid,
+            'subtotal' => 700000,
+            'discount_total' => 0,
+            'tax_total' => 0,
+            'total' => 700000,
+            'amount_paid' => 700000,
+            'amount_due' => 0,
+            'currency' => 'NGN',
+            'billing_period_start' => now()->subDays(5),
+            'billing_period_end' => now()->addDays(25),
+            'issued_at' => now()->subDays(5),
+            'paid_at' => now()->subDays(5),
+        ]);
+
+        // 2. Legacy subscriber with proven renews_at (Case C)
+        $subC = Subscription::query()->create([
+            'organization_id' => $orgC->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => now()->addDays(10),
+            'updated_at' => now()->subDays(20),
+        ]);
+
+        // 3. Ambiguous subscriber without renews_at or invoice (Case D)
+        $subD = Subscription::query()->create([
+            'organization_id' => $orgD->id,
+            'plan_id' => $this->starterPlan->id,
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => null,
+        ]);
+
+        $this->artisan('billing:backfill-subscription-entitlements', ['--apply' => true])
+            ->expectsOutputToContain('EXECUTING BACKFILL WITH --apply')
+            ->expectsOutputToContain('Case D (Ambiguous - Review Req):   1')
+            ->assertExitCode(0);
+
+        // Sub A got invoice entitlement
+        $this->assertTrue($subA->hasCurrentEntitlement());
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_INVOICE, $subA->currentEntitlement()->source);
+
+        // Sub C got legacy migration entitlement
+        $this->assertTrue($subC->hasCurrentEntitlement());
+        $this->assertEquals(SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION, $subC->currentEntitlement()->source);
+
+        // Sub D was NOT granted (ambiguous)
+        $this->assertFalse($subD->hasCurrentEntitlement());
+    }
+
+    public function test_backfill_command_apply_is_strictly_idempotent(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $sub->update([
+            'status' => SubscriptionStatus::Active,
+            'renews_at' => now()->addDays(15),
+            'updated_at' => now()->subDays(15),
+        ]);
+
+        // First apply
+        $this->artisan('billing:backfill-subscription-entitlements', ['--apply' => true])->assertExitCode(0);
+        $this->assertEquals(1, SubscriptionEntitlement::query()->count());
+
+        // Re-run apply
+        $this->artisan('billing:backfill-subscription-entitlements', ['--apply' => true])
+            ->expectsOutputToContain('Already Entitled (Idempotent):     1')
+            ->assertExitCode(0);
+
+        $this->assertEquals(1, SubscriptionEntitlement::query()->count());
+    }
+
+    public function test_current_entitlement_boundary_overlap_and_deterministic_precedence(): void
+    {
+        $sub = $this->createSubscription($this->starterPlan);
+        $instant = Carbon::parse('2026-11-24 14:30:00');
+
+        // Entitlement A: Ends at 2026-11-24 14:30:00
+        $entA = SubscriptionEntitlement::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->starterPlan->id,
+            'starts_at' => Carbon::parse('2026-10-24 14:30:00'),
+            'ends_at' => $instant,
+            'granted_at' => Carbon::parse('2026-10-24 14:30:00'),
+            'source' => SubscriptionEntitlement::SOURCE_INVOICE,
+        ]);
+
+        // Entitlement B: Starts at 2026-11-24 14:30:00, Ends at 2026-12-24 14:30:00
+        $entB = SubscriptionEntitlement::query()->create([
+            'organization_id' => $this->org->id,
+            'subscription_id' => $sub->id,
+            'plan_id' => $this->proPlan->id,
+            'starts_at' => $instant,
+            'ends_at' => Carbon::parse('2026-12-24 14:30:00'),
+            'granted_at' => Carbon::parse('2026-11-24 14:30:00'),
+            'source' => SubscriptionEntitlement::SOURCE_INVOICE,
+        ]);
+
+        // At exact instant 2026-11-24 14:30:00:
+        // Entitlement B must take deterministic precedence because its ends_at is further into the future
+        $current = $sub->currentEntitlement($instant);
+        $this->assertNotNull($current);
+        $this->assertEquals($entB->id, $current->id);
+        $this->assertEquals($this->proPlan->id, $current->plan_id);
     }
 }

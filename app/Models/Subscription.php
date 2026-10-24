@@ -74,7 +74,9 @@ class Subscription extends Model
             ->whereNull('revoked_at')
             ->where('starts_at', '<=', $time)
             ->where('ends_at', '>=', $time)
-            ->latest('id')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('starts_at')
+            ->orderByDesc('id')
             ->first();
     }
 
@@ -89,13 +91,44 @@ class Subscription extends Model
         return $this->plan->isFree();
     }
 
-    public function allowsBroadcast(): bool
+    public function legacyAllowsBroadcast(): bool
     {
         if ($this->status === SubscriptionStatus::Trialing || $this->isOnFreePeriod()) {
             return $this->trial_ends_at !== null && $this->trial_ends_at->isFuture();
         }
 
-        return $this->hasCurrentEntitlement();
+        return $this->status->allowsBroadcast();
+    }
+
+    public function entitlementAllowsBroadcast(?\Carbon\CarbonInterface $time = null): bool
+    {
+        if ($this->status === SubscriptionStatus::Trialing || $this->isOnFreePeriod()) {
+            return $this->trial_ends_at !== null && $this->trial_ends_at->isFuture();
+        }
+
+        return $this->hasCurrentEntitlement($time);
+    }
+
+    public function allowsBroadcast(): bool
+    {
+        $legacy = $this->legacyAllowsBroadcast();
+        $entitlement = $this->entitlementAllowsBroadcast();
+
+        if (config('billing.entitlement_enforcement', false)) {
+            return $entitlement;
+        }
+
+        if ($legacy !== $entitlement) {
+            \Illuminate\Support\Facades\Log::warning('Billing entitlement parity mismatch in shadow mode', [
+                'subscription_id' => $this->id,
+                'organization_id' => $this->organization_id,
+                'status' => $this->status->value,
+                'legacy_allowed' => $legacy,
+                'entitlement_allowed' => $entitlement,
+            ]);
+        }
+
+        return $legacy;
     }
 
     public function isActive(): bool

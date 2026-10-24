@@ -193,6 +193,94 @@ class SubscriptionEntitlementService
     }
 
     /**
+     * Grant an explicit one-time legacy migration entitlement for legitimate existing
+     * subscribers predating the authoritative invoice engine where proven period evidence exists.
+     */
+    public function grantLegacyMigration(
+        Organization $organization,
+        Plan $plan,
+        DateTimeInterface $startsAt,
+        DateTimeInterface $endsAt,
+        array $metadata = [],
+        ?Subscription $subscription = null,
+    ): SubscriptionEntitlement {
+        $subscription = $subscription ?? $organization->subscription;
+        if (! $subscription) {
+            throw new DomainException("Cannot grant migration entitlement: organization {$organization->id} has no subscription.");
+        }
+
+        $start = Carbon::instance($startsAt);
+        $end = Carbon::instance($endsAt);
+
+        if ($end->lt($start)) {
+            throw new DomainException('Cannot grant migration entitlement: ends_at cannot precede starts_at.');
+        }
+
+        $existing = SubscriptionEntitlement::query()
+            ->where('subscription_id', $subscription->id)
+            ->where('source', SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION)
+            ->whereNull('revoked_at')
+            ->where('plan_id', $plan->id)
+            ->where('starts_at', $start)
+            ->where('ends_at', $end)
+            ->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($organization, $subscription, $plan, $start, $end, $metadata): SubscriptionEntitlement {
+            $existing = SubscriptionEntitlement::query()
+                ->where('subscription_id', $subscription->id)
+                ->where('source', SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION)
+                ->whereNull('revoked_at')
+                ->where('plan_id', $plan->id)
+                ->where('starts_at', $start)
+                ->where('ends_at', $end)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            try {
+                $entitlement = SubscriptionEntitlement::query()->create([
+                    'organization_id' => $organization->id,
+                    'subscription_id' => $subscription->id,
+                    'invoice_id' => null,
+                    'plan_id' => $plan->id,
+                    'starts_at' => $start,
+                    'ends_at' => $end,
+                    'granted_at' => now(),
+                    'source' => SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION,
+                    'metadata' => [
+                        'migration_version' => $metadata['migration_version'] ?? '1.0',
+                        'previous_subscription_status' => $metadata['previous_subscription_status'] ?? $subscription->status->value,
+                        'previous_plan_id' => $metadata['previous_plan_id'] ?? $subscription->plan_id,
+                        'previous_renews_at' => $metadata['previous_renews_at'] ?? $subscription->renews_at?->toIso8601String(),
+                        'migration_timestamp' => $metadata['migration_timestamp'] ?? now()->toIso8601String(),
+                    ],
+                ]);
+            } catch (UniqueConstraintViolationException $e) {
+                return SubscriptionEntitlement::query()
+                    ->where('subscription_id', $subscription->id)
+                    ->where('source', SubscriptionEntitlement::SOURCE_LEGACY_MIGRATION)
+                    ->whereNull('revoked_at')
+                    ->where('starts_at', $start)
+                    ->where('ends_at', $end)
+                    ->firstOrFail();
+            }
+
+            $this->updateSubscriptionSummary($subscription, $entitlement);
+
+            SubscriptionEntitlementGranted::dispatch($entitlement);
+
+            return $entitlement;
+        }, 5);
+    }
+
+    /**
      * Advance subscription summary mutable fields strictly when the given entitlement
      * is authoritative for the current or newest subscription period.
      *
