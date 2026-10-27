@@ -272,6 +272,174 @@ class ScriptureTest extends TestCase
             ->assertJsonPath('scripture.ref', 'Psalms 23:1');
     }
 
+    public function test_church_event_with_no_active_cue_shows_no_scripture_overlay(): void
+    {
+        [, $stream] = $this->churchStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Sunday Service',
+            'status' => EventStatus::Live,
+            'scripture_ref' => null,
+            'scripture_text' => null,
+            'scripture_updated_at' => null,
+        ]);
+
+        $this->assertFalse($event->isScriptureCueActive());
+
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertSee('id="live-scripture-overlay"', false)
+            ->assertSee('hidden', false)
+            ->assertDontSee('live-scripture-overlay portal-reference-scripture is-visible', false)
+            ->assertSee('id="accordion-item-scripture"', false);
+    }
+
+    public function test_church_event_with_active_cue_shows_overlay(): void
+    {
+        [, $stream] = $this->churchStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Sunday Service',
+            'status' => EventStatus::Live,
+            'scripture_ref' => 'Philippians 4:6–7',
+            'scripture_text' => 'Be careful for nothing; but in every thing by prayer and supplication…',
+            'scripture_updated_at' => now(),
+        ]);
+
+        $this->assertTrue($event->isScriptureCueActive());
+
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertSee('live-scripture-overlay portal-reference-scripture is-visible', false)
+            ->assertSee('Philippians 4:6–7', false)
+            ->assertSee('Be careful for nothing', false)
+            ->assertDontSee('id="live-scripture-overlay" class="live-scripture-overlay portal-reference-scripture" hidden', false);
+    }
+
+    public function test_church_event_after_cue_cleared_removes_overlay(): void
+    {
+        [$user, $stream] = $this->churchStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Sunday Service',
+            'status' => EventStatus::Live,
+            'scripture_ref' => 'Philippians 4:6–7',
+            'scripture_text' => 'Be careful for nothing…',
+            'scripture_updated_at' => now(),
+        ]);
+
+        $destroy = URL::temporarySignedRoute('studio.scripture.destroy', now()->addHour(), ['stream' => $stream]);
+        $this->actingAs($user)
+            ->deleteJson($destroy)
+            ->assertOk()
+            ->assertJsonPath('live_board', null)
+            ->assertJsonPath('scripture', null);
+
+        $event->refresh();
+        $this->assertFalse($event->isScriptureCueActive());
+        $this->assertNull($event->scripture_ref);
+
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertDontSee('live-scripture-overlay portal-reference-scripture is-visible', false)
+            ->assertDontSee('Philippians 4:6–7')
+            ->assertSee('id="live-scripture-overlay"', false)
+            ->assertSee('hidden', false);
+
+        $this->getJson(route('scripture.show', $stream))
+            ->assertOk()
+            ->assertJsonPath('live_board', null)
+            ->assertJsonPath('scripture', null);
+    }
+
+    public function test_non_church_event_with_scripture_data_shows_no_overlay(): void
+    {
+        [, $stream] = $this->radioStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Metro Sound FM Live',
+            'status' => EventStatus::Live,
+            'scripture_ref' => 'John 3:16',
+            'scripture_text' => 'For God so loved the world…',
+            'scripture_updated_at' => now(),
+        ]);
+
+        $this->assertFalse($event->isScriptureCueActive());
+
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertDontSee('live-scripture-overlay')
+            ->assertDontSee('live-scripture-card')
+            ->assertDontSee('data-scripture-url')
+            ->assertDontSee('accordion-item-scripture')
+            ->assertDontSee('Scripture Board')
+            ->assertDontSee('John 3:16');
+    }
+
+    public function test_stale_scripture_record_does_not_render_if_not_active(): void
+    {
+        [, $stream] = $this->churchStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Sunday Service',
+            'status' => EventStatus::Live,
+            'scripture_ref' => 'Romans 8:28',
+            'scripture_text' => 'And we know that all things work together for good to them that love God…',
+            'scripture_updated_at' => now()->subMinutes(45), // 45m ago > 30m TTL
+        ]);
+
+        $this->assertFalse($event->isScriptureCueActive());
+        $this->assertNull($event->liveBoardMode());
+
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertDontSee('live-scripture-overlay portal-reference-scripture is-visible', false)
+            ->assertDontSee('Romans 8:28')
+            ->assertSee('id="live-scripture-overlay"', false)
+            ->assertSee('hidden', false);
+
+        $this->getJson(route('scripture.show', $stream))
+            ->assertOk()
+            ->assertJsonPath('live_board', null)
+            ->assertJsonPath('scripture', null);
+    }
+
+    public function test_refresh_after_clear_does_not_restore_stale_overlay(): void
+    {
+        [$user, $stream] = $this->churchStream();
+        $event = Event::query()->create([
+            'organization_id' => $stream->organization_id,
+            'stream_id' => $stream->id,
+            'title' => 'Sunday Service',
+            'status' => EventStatus::Live,
+            'scripture_ref' => 'Philippians 4:6–7',
+            'scripture_text' => 'Be careful for nothing…',
+            'scripture_updated_at' => now(),
+        ]);
+
+        // First verification: overlay is active
+        $this->get(route('events.show', $event))
+            ->assertOk()
+            ->assertSee('Philippians 4:6–7', false);
+
+        // Broadcaster clears cue
+        $destroy = URL::temporarySignedRoute('studio.scripture.destroy', now()->addHour(), ['stream' => $stream]);
+        $this->actingAs($user)->deleteJson($destroy)->assertOk();
+
+        // Fresh page load (simulating browser reload / new visitor)
+        $this->get(route('events.show', $event->fresh()))
+            ->assertOk()
+            ->assertDontSee('live-scripture-overlay portal-reference-scripture is-visible', false)
+            ->assertDontSee('Philippians 4:6–7')
+            ->assertSee('id="live-scripture-overlay"', false)
+            ->assertSee('hidden', false);
+    }
+
     /** @return array{0: User, 1: Stream} */
     private function churchStream(): array
     {

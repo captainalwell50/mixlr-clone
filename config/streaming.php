@@ -110,6 +110,12 @@ return [
      */
     'idle_event_auto_end_minutes' => (int) env('IDLE_EVENT_AUTO_END_MINUTES', 60),
 
+    /*
+     | Maximum minutes a live scripture cue is considered active before expiring.
+     | Broadcaster pushes are temporary contextual content.
+     */
+    'scripture_cue_ttl_minutes' => (int) env('SCRIPTURE_CUE_TTL_MINUTES', 30),
+
     'mediamtx_recordings_path' => env('MEDIAMTX_RECORDINGS_PATH', 'mediamtx-recordings'),
 
 ];

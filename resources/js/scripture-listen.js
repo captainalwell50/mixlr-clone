@@ -74,6 +74,10 @@ export function bindScriptureListen(root) {
     }
 
     function notifyActive() {
+        const accordionItem = document.getElementById('accordion-item-scripture');
+        if (accordionItem) {
+            accordionItem.removeAttribute('hidden');
+        }
         if (scriptureEmpty) {
             scriptureEmpty.classList.add('hidden');
         }
@@ -178,6 +182,10 @@ export function bindScriptureListen(root) {
 
     function hideAll() {
         hideOverlay();
+        const accordionItem = document.getElementById('accordion-item-scripture');
+        if (accordionItem) {
+            accordionItem.setAttribute('hidden', '');
+        }
         if (scriptureSlide) {
             scriptureSlide.hidden = true;
         }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CreatorType;
 use App\Enums\EventAccess;
 use App\Enums\EventStatus;
 use App\Services\ListenerPresenceService;
@@ -185,9 +186,44 @@ class Event extends Model
         return $this->organization?->artworkUrl();
     }
 
+    public function isScriptureCueActive(?int $ttlMinutes = null): bool
+    {
+        if (! filled($this->scripture_ref) || ! filled($this->scripture_text)) {
+            return false;
+        }
+
+        // Must have an explicit timestamp indicating when the broadcaster pushed the cue
+        if ($this->scripture_updated_at === null) {
+            return false;
+        }
+
+        // If organization is loaded or exists, ensure it is a Church
+        if ($this->relationLoaded('organization') && $this->organization) {
+            if ($this->organization->creator_type !== CreatorType::Church) {
+                return false;
+            }
+        } elseif ($this->organization_id && $this->organization) {
+            if ($this->organization->creator_type !== CreatorType::Church) {
+                return false;
+            }
+        }
+
+        // Ended events cannot have active scripture cues
+        if ($this->status === EventStatus::Ended) {
+            return false;
+        }
+
+        $ttl = $ttlMinutes ?? (int) config('streaming.scripture_cue_ttl_minutes', 30);
+        if ($ttl > 0) {
+            return $this->scripture_updated_at->isAfter(now()->subMinutes($ttl));
+        }
+
+        return true;
+    }
+
     public function hasLiveScripture(): bool
     {
-        return filled($this->scripture_ref) && filled($this->scripture_text);
+        return $this->isScriptureCueActive();
     }
 
     public function hasLiveSong(): bool
