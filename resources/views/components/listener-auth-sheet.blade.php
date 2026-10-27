@@ -4,7 +4,7 @@
 
     {{-- Sheet Container: bottom sheet on mobile, centered modal on sm+ --}}
     <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center p-0 sm:p-4 pointer-events-none">
-        <div class="listener-auth-panel pointer-events-auto w-full sm:max-w-md bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-t-2xl sm:rounded-2xl shadow-2xl p-6 sm:p-7 space-y-5">
+        <div class="listener-auth-panel pointer-events-auto w-full sm:max-w-md bg-[#121215]/95 backdrop-blur-2xl border border-white/12 text-slate-100 rounded-t-2xl sm:rounded-2xl shadow-2xl p-6 sm:p-7 space-y-5">
             {{-- Header --}}
             <div class="flex items-start justify-between gap-3">
                 <div>

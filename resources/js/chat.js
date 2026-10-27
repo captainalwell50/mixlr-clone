@@ -58,7 +58,6 @@ if (root) {
                 <p class="wa-body"></p>
                 <span class="wa-meta">
                     <time>${escapeHtml(formatTime(msg.at))}</time>
-                    ${mine ? '<span class="wa-ticks" aria-hidden="true">✓✓</span>' : ''}
                 </span>
             </div>
         `;

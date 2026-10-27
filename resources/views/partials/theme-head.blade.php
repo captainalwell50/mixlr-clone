@@ -1,3 +1,4 @@
+@include('partials.brand-fonts')
 <script>
     (function() {
         try {

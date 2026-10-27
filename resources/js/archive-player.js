@@ -227,6 +227,20 @@ if (root && audio) {
                 syncVolumeUi();
             }, 0);
         });
+
+        // Playback speed toggle
+        const speedBtn = document.getElementById('btn-playback-speed');
+        if (speedBtn) {
+            const rates = [1, 1.25, 1.5, 2];
+            let rateIdx = 0;
+            speedBtn.addEventListener('click', () => {
+                rateIdx = (rateIdx + 1) % rates.length;
+                const newRate = rates[rateIdx];
+                audio.playbackRate = newRate;
+                speedBtn.textContent = `${newRate}×`;
+                speedBtn.setAttribute('aria-label', `Playback speed ${newRate}x`);
+            });
+        }
     }
 }
 

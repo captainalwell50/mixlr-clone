@@ -11,6 +11,7 @@
     $isLive = $event->isLive();
     $isPaused = $event->status->value === 'paused';
     $isEnded = $event->status->value === 'ended';
+    $isScheduled = $event->status === \App\Enums\EventStatus::Scheduled;
     $artwork = $event->organization->artworkUrl();
     $background = ($listenBackgroundUrl ?? null) ?: ($event->artworkUrl() ?: asset('images/listen-default-live.jpg'));
     $cardArt = $artwork ?: $background;
@@ -26,6 +27,7 @@
         ? route('scripture.show', $event->stream)
         : null;
     $liveBoard = $event->liveBoardMode();
+    $hasLiveScripture = $scriptureEnabled && $isLive && $event->isScriptureCueActive() && ($liveBoard === 'scripture');
 @endphp
 
 @section('content')
@@ -44,16 +46,15 @@
 
                     <div class="portal-player-content portal-reference-content">
                         <header class="portal-reference-nav" aria-label="Listen navigation">
-                            <a href="{{ url('/') }}" class="portal-reference-wordmark" aria-label="SoundMix home">
-                                <svg class="portal-reference-logo-mark" viewBox="0 0 32 32" aria-hidden="true">
-                                    <path d="M4 16h2M8 11v10M12 7v18M16 4v24M20 8v16M24 11v10M28 15v2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
-                                </svg>
-                                <span>Sound<span>Mix</span></span>
+                            <a href="{{ url('/') }}" class="portal-reference-wordmark" aria-label="{{ config('app.name', 'SoundMix') }} home">
+                                @include('partials.brand-mark-svg', ['class' => 'portal-reference-logo-mark text-emerald-400'])
+                                <span class="mkt-logo-word">Sound<span class="text-emerald-400">Mix</span></span>
                             </a>
 
                             <nav class="portal-reference-nav-center" aria-label="Primary">
                                 <a href="#portal-hero-viewport" class="is-active">Listen</a>
                                 <a href="{{ route('discover') }}">Explore</a>
+                                <a href="{{ route('archive.index') }}">Podcasts</a>
                                 <a href="{{ url('/library') }}">My Library</a>
                             </nav>
 
@@ -86,14 +87,10 @@
                             @endif
                         </div>
 
-                        @if ($scriptureEnabled)
-                            @php
-                                $hasLiveScripture = ($liveBoard === 'scripture') && filled($event->scripture_ref) && filled($event->scripture_text);
-                            @endphp
+                        @if ($hasLiveScripture)
                             <div
                                 id="live-scripture-overlay"
-                                class="live-scripture-overlay portal-reference-scripture {{ $hasLiveScripture ? 'is-visible' : '' }}"
-                                @if (! $hasLiveScripture) hidden @endif
+                                class="live-scripture-overlay portal-reference-scripture is-visible"
                                 role="region"
                                 aria-label="Live scripture"
                                 aria-live="polite"
@@ -107,7 +104,32 @@
                                         <span class="live-scripture-version-pill">KJV</span>
                                     </div>
                                     <div class="live-scripture-body" id="live-scripture-body">
-                                        <p class="live-scripture-text" id="live-scripture-text">@if ($hasLiveScripture)“{{ $event->scripture_text }}”@endif</p>
+                                        <p class="live-scripture-text" id="live-scripture-text">“{{ $event->scripture_text }}”</p>
+                                    </div>
+                                    <div class="live-scripture-expand-hint" id="live-scripture-expand-hint" aria-hidden="true">
+                                        <span class="expand-label">Tap to expand</span>
+                                    </div>
+                                </div>
+                            </div>
+                        @elseif ($scriptureEnabled)
+                            <div
+                                id="live-scripture-overlay"
+                                class="live-scripture-overlay portal-reference-scripture"
+                                hidden
+                                role="region"
+                                aria-label="Live scripture"
+                                aria-live="polite"
+                            >
+                                <div class="live-scripture-card" id="live-scripture-card" role="button" tabindex="0" aria-expanded="false" title="Tap to expand or collapse">
+                                    <div class="live-scripture-top">
+                                        <div class="live-scripture-kicker-wrap">
+                                            <svg class="live-scripture-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.1A9 9 0 0 0 6 3.8c-1 0-2 .16-3 .5v14.2A9 9 0 0 1 6 18c2.3 0 4.4.87 6 2.3m0-14.2A9 9 0 0 1 18 3.8c1 0 2 .16 3 .5v14.2A9 9 0 0 0 18 18a9 9 0 0 0-6 2.3m0-14.2v14.2"/></svg>
+                                            <span class="live-scripture-ref" id="live-scripture-ref"></span>
+                                        </div>
+                                        <span class="live-scripture-version-pill">KJV</span>
+                                    </div>
+                                    <div class="live-scripture-body" id="live-scripture-body">
+                                        <p class="live-scripture-text" id="live-scripture-text"></p>
                                     </div>
                                     <div class="live-scripture-expand-hint" id="live-scripture-expand-hint" aria-hidden="true">
                                         <span class="expand-label">Tap to expand</span>
@@ -139,6 +161,52 @@
                                     <span class="portal-ended-badge">Broadcast Ended</span>
                                     <a href="{{ $event->organization->channelUrl() }}" class="portal-ended-btn">Visit Channel Archive</a>
                                 </div>
+                            @elseif ($isScheduled)
+                                <div class="portal-scheduled-card">
+                                    <div class="portal-scheduled-badge">
+                                        <svg viewBox="0 0 24 24" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                        <span>Upcoming Broadcast</span>
+                                    </div>
+                                    <p class="portal-scheduled-time font-mono-numeric">
+                                        {{ $event->scheduled_at ? \App\Support\LocalTime::format($event->scheduled_at, 'l, F j, Y · g:i A') : 'Date to be announced' }}
+                                    </p>
+                                    @if ($event->scheduled_at && $event->scheduled_at->isFuture())
+                                        <p class="portal-scheduled-countdown font-mono-numeric">
+                                            Starts in {{ $event->scheduled_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
+                                        </p>
+                                    @endif
+                                </div>
+                                <div class="portal-reference-transport" aria-label="Scheduled broadcast controls">
+                                    @auth
+                                        <button
+                                            type="button"
+                                            id="btn-like"
+                                            class="portal-reference-transport-btn portal-like {{ $userHearted ? 'is-on' : '' }}"
+                                            data-liked="{{ $userHearted ? '1' : '0' }}"
+                                            aria-label="Like"
+                                            title="Like event"
+                                        >
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
+                                        </button>
+                                    @else
+                                        <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like event" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
+                                        </button>
+                                    @endauth
+
+                                    <div class="portal-reference-player-core">
+                                        @include('partials.stage-player', [
+                                            'status' => 'Waiting for the broadcast to start. This page will keep trying.',
+                                            'disabled' => true,
+                                        ])
+                                    </div>
+
+                                    <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More event actions" data-portal-more-toggle>
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
+                                    </button>
+                                </div>
                             @else
                                 <div class="portal-reference-transport" aria-label="Live player controls">
                                     @auth
@@ -151,18 +219,14 @@
                                             title="Like event"
                                         >
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count">{{ $heartCount }}</span>
+                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
                                         </button>
                                     @else
                                         <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like event" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count">{{ $heartCount }}</span>
+                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
                                         </button>
                                     @endauth
-
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-skip" aria-label="Previous item" disabled>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6V5Zm3 7 9 6V6l-9 6Z"/></svg>
-                                    </button>
 
                                     <div class="portal-reference-player-core">
                                         @include('partials.stage-player', [
@@ -175,34 +239,30 @@
                                         ])
                                     </div>
 
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-skip" aria-label="Next item" disabled>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2V5Zm-10 1 9 6-9 6V6Z"/></svg>
-                                    </button>
-
                                     <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More event actions" data-portal-more-toggle>
                                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
                                     </button>
                                 </div>
-
-                                <div
-                                    id="listen-root"
-                                    data-hls-url="{{ $hlsUrl }}"
-                                    data-whep-url="{{ $whepUrl }}"
-                                    data-prefer-hls="{{ ! empty($preferHls) ? '1' : '0' }}"
-                                    data-stream-status="{{ $isLive ? 'live' : ($isPaused ? 'paused' : 'offline') }}"
-                                    data-status-url="{{ route('events.status', $event) }}"
-                                    @if ($event->stream)
-                                        data-gallery-url="{{ route('gallery.index', ['stream' => $event->stream, 'event_id' => $event->id]) }}"
-                                    @endif
-                                    data-title="{{ $event->title }}"
-                                    data-artist="{{ $event->organization->name }}"
-                                    data-artwork="{{ $event->artworkUrl() ?: ($artwork ?: $cardArt) }}"
-                                    @if ($scriptureUrl)
-                                        data-scripture-url="{{ $scriptureUrl }}"
-                                    @endif
-                                    class="hidden"
-                                ></div>
                             @endif
+
+                            <div
+                                id="listen-root"
+                                data-hls-url="{{ $hlsUrl }}"
+                                data-whep-url="{{ $whepUrl }}"
+                                data-prefer-hls="{{ ! empty($preferHls) ? '1' : '0' }}"
+                                data-stream-status="{{ $isLive ? 'live' : ($isPaused ? 'paused' : 'offline') }}"
+                                data-status-url="{{ route('events.status', $event) }}"
+                                @if ($event->stream)
+                                    data-gallery-url="{{ route('gallery.index', ['stream' => $event->stream, 'event_id' => $event->id]) }}"
+                                @endif
+                                data-title="{{ $event->title }}"
+                                data-artist="{{ $event->organization->name }}"
+                                data-artwork="{{ $event->artworkUrl() ?: ($artwork ?: $cardArt) }}"
+                                @if ($scriptureUrl)
+                                    data-scripture-url="{{ $scriptureUrl }}"
+                                @endif
+                                class="hidden"
+                            ></div>
                         </div>
 
                         <a href="#portal-secondary" class="portal-scroll-cue portal-reference-scroll-cue" aria-label="Scroll to event community and details">
@@ -233,7 +293,9 @@
                     <span>Share</span>
                 </button>
 
-                @include('partials.give-online', ['organization' => $event->organization])
+                @if ($scriptureEnabled || ($event->organization->creator_type !== \App\Enums\CreatorType::Radio && $event->organization->creator_type !== \App\Enums\CreatorType::EventOrganizer))
+                    @include('partials.give-online', ['organization' => $event->organization])
+                @endif
             </div>
 
             {{-- 2. CALM SCROLL TRANSITION TO SECONDARY CONTENT BELOW THE FOLD --}}
@@ -245,7 +307,7 @@
 
             {{-- 3. BELOW-THE-FOLD SECONDARY CONTENT: ACCORDION / DISCLOSURE PATTERN --}}
             <div class="portal-secondary-content" id="portal-secondary-content">
-                <div class="listen-accordion-stack" id="portal-cards" data-active-tab="{{ $event->chat_enabled ? 'chat' : ($scriptureEnabled ? 'scripture' : 'about') }}">
+                <div class="listen-accordion-stack" id="portal-cards" data-active-tab="{{ $event->chat_enabled ? 'chat' : ($scriptureEnabled && $liveBoard ? 'scripture' : 'about') }}">
 
                     {{-- ACCORDION ITEM 1: LIVE CHAT --}}
                     @if ($event->chat_enabled)
@@ -309,12 +371,12 @@
 
                     {{-- ACCORDION ITEM 2: SCRIPTURE (CONTEXTUAL: ONLY CHURCH CREATOR TYPE) --}}
                     @if ($scriptureEnabled)
-                        <div class="listen-accordion-item {{ ! $event->chat_enabled ? 'is-open' : '' }}" id="accordion-item-scripture">
+                        <div class="listen-accordion-item {{ (! $event->chat_enabled && $liveBoard) ? 'is-open' : '' }}" id="accordion-item-scripture" @if (! $liveBoard) hidden @endif>
                             <button
                                 type="button"
                                 class="listen-accordion-trigger"
                                 data-accordion-tab="scripture"
-                                aria-expanded="{{ ! $event->chat_enabled ? 'true' : 'false' }}"
+                                aria-expanded="{{ (! $event->chat_enabled && $liveBoard) ? 'true' : 'false' }}"
                                 aria-controls="panel-scripture"
                             >
                                 <div class="accordion-trigger-left">
@@ -325,27 +387,27 @@
                                     <span id="scripture-tab-dot" class="scripture-tab-dot {{ $liveBoard ? '' : 'hidden' }}" aria-label="Active scripture dot"></span>
                                 </div>
                                 <div class="accordion-trigger-right">
-                                    <span id="scripture-accordion-badge" class="accordion-badge {{ filled($event->scripture_ref) ? '' : 'hidden' }}">
-                                        {{ $event->scripture_ref }}
+                                    <span id="scripture-accordion-badge" class="accordion-badge {{ $hasLiveScripture ? '' : 'hidden' }}">
+                                        {{ $hasLiveScripture ? $event->scripture_ref : '' }}
                                     </span>
                                     <svg class="accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                                     </svg>
                                 </div>
                             </button>
-                            <div class="listen-accordion-panel" id="panel-scripture" role="region" aria-label="Scripture & Live Board" @if ($event->chat_enabled) hidden @endif>
+                            <div class="listen-accordion-panel" id="panel-scripture" role="region" aria-label="Scripture & Live Board" @if ($event->chat_enabled || ! $liveBoard) hidden @endif>
                                 <div class="portal-card portal-scripture-slot portal-art{{ $liveBoard === 'song' ? ' has-song' : ($liveBoard === 'ndi' ? ' has-ndi' : ($liveBoard === 'scripture' ? ' has-scripture' : '')) }}" role="region" aria-label="Scripture & Live Board">
                                     <div class="scripture-panel-head">
                                         <span class="scripture-panel-kicker">Scripture & Live Board</span>
                                     </div>
-                                    <div id="scripture-slide" class="scripture-slide" @if ($liveBoard !== 'scripture') hidden @endif>
+                                    <div id="scripture-slide" class="scripture-slide" @if ($liveBoard !== 'scripture' || ! $hasLiveScripture) hidden @endif>
                                         <div class="scripture-body">
                                             <div class="scripture-body-inner">
                                                 <div class="scripture-heading">
                                                     <p class="scripture-board-name">Scripture Board</p>
-                                                    <p class="scripture-ref">{{ $event->scripture_ref }}<span class="scripture-version"> (KJV)</span></p>
+                                                    <p class="scripture-ref">@if ($hasLiveScripture){{ $event->scripture_ref }}@endif<span class="scripture-version"> (KJV)</span></p>
                                                 </div>
-                                                <p class="scripture-text">{{ $event->scripture_text }}</p>
+                                                <p class="scripture-text">@if ($hasLiveScripture){{ $event->scripture_text }}@endif</p>
                                             </div>
                                         </div>
                                     </div>
@@ -423,12 +485,12 @@
                     @endif
 
                     {{-- ACCORDION ITEM 4: ABOUT --}}
-                    <div class="listen-accordion-item {{ (! $event->chat_enabled && ! $scriptureEnabled) ? 'is-open' : '' }}" id="accordion-item-about">
+                    <div class="listen-accordion-item {{ (! $event->chat_enabled && ! ($scriptureEnabled && $liveBoard)) ? 'is-open' : '' }}" id="accordion-item-about">
                         <button
                             type="button"
                             class="listen-accordion-trigger"
                             data-accordion-tab="about"
-                            aria-expanded="{{ (! $event->chat_enabled && ! $scriptureEnabled) ? 'true' : 'false' }}"
+                            aria-expanded="{{ (! $event->chat_enabled && ! ($scriptureEnabled && $liveBoard)) ? 'true' : 'false' }}"
                             aria-controls="panel-about"
                         >
                             <div class="accordion-trigger-left">
@@ -443,7 +505,7 @@
                                 </svg>
                             </div>
                         </button>
-                        <div class="listen-accordion-panel" id="panel-about" role="region" aria-label="About broadcaster" @if ($event->chat_enabled || $scriptureEnabled) hidden @endif>
+                        <div class="listen-accordion-panel" id="panel-about" role="region" aria-label="About broadcaster" @if ($event->chat_enabled || ($scriptureEnabled && $liveBoard)) hidden @endif>
                             <div class="portal-card portal-about-slot" aria-label="About broadcaster">
                                 <div class="portal-about-inner">
                                     <div class="portal-about-head">

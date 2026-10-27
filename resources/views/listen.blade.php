@@ -33,16 +33,15 @@
 
                     <div class="portal-player-content portal-reference-content">
                         <header class="portal-reference-nav" aria-label="Listen navigation">
-                            <a href="{{ url('/') }}" class="portal-reference-wordmark" aria-label="SoundMix home">
-                                <svg class="portal-reference-logo-mark" viewBox="0 0 32 32" aria-hidden="true">
-                                    <path d="M4 16h2M8 11v10M12 7v18M16 4v24M20 8v16M24 11v10M28 15v2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
-                                </svg>
-                                <span>Sound<span>Mix</span></span>
+                            <a href="{{ url('/') }}" class="portal-reference-wordmark" aria-label="{{ config('app.name', 'SoundMix') }} home">
+                                @include('partials.brand-mark-svg', ['class' => 'portal-reference-logo-mark text-emerald-400'])
+                                <span class="mkt-logo-word">Sound<span class="text-emerald-400">Mix</span></span>
                             </a>
 
                             <nav class="portal-reference-nav-center" aria-label="Primary">
                                 <a href="#portal-hero-viewport" class="is-active">Listen</a>
                                 <a href="{{ route('discover') }}">Explore</a>
+                                <a href="{{ route('archive.index') }}">Podcasts</a>
                                 <a href="{{ url('/library') }}">My Library</a>
                             </nav>
 
@@ -114,44 +113,36 @@
                                 @endif
                             </div>
                             <div class="portal-reference-transport" aria-label="Live player controls">
-                                    @auth
-                                        <button
-                                            type="button"
-                                            id="btn-like"
-                                            class="portal-reference-transport-btn portal-like {{ $userLiked ? 'is-on' : '' }}"
-                                            data-liked="{{ $userLiked ? '1' : '0' }}"
-                                            aria-label="Like"
-                                            title="Like stream"
-                                        >
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count">{{ $likeCount }}</span>
-                                        </button>
-                                    @else
-                                        <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like stream" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count">{{ $likeCount }}</span>
-                                        </button>
-                                    @endauth
-
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-skip" aria-label="Previous item" disabled>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6V5Zm3 7 9 6V6l-9 6Z"/></svg>
+                                @auth
+                                    <button
+                                        type="button"
+                                        id="btn-like"
+                                        class="portal-reference-transport-btn portal-like {{ $userLiked ? 'is-on' : '' }}"
+                                        data-liked="{{ $userLiked ? '1' : '0' }}"
+                                        aria-label="Like"
+                                        title="Like stream"
+                                    >
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                        <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $likeCount }}</span>
                                     </button>
-
-                                    <div class="portal-reference-player-core">
-                                        @include('partials.stage-player', [
-                                            'status' => $isLive ? 'Connecting…' : 'Waiting for the broadcast to start. This page will keep trying.',
-                                            'disabled' => ! $isLive,
-                                        ])
-                                    </div>
-
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-skip" aria-label="Next item" disabled>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2V5Zm-10 1 9 6-9 6V6Z"/></svg>
+                                @else
+                                    <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like stream" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                        <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $likeCount }}</span>
                                     </button>
+                                @endauth
 
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More stream actions" data-portal-more-toggle>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
-                                    </button>
+                                <div class="portal-reference-player-core">
+                                    @include('partials.stage-player', [
+                                        'status' => $isLive ? 'Connecting…' : 'Waiting for the broadcast to start. This page will keep trying.',
+                                        'disabled' => ! $isLive,
+                                    ])
                                 </div>
+
+                                <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More stream actions" data-portal-more-toggle>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
+                                </button>
+                            </div>
 
                                 <div
                                     id="listen-root"
@@ -199,7 +190,9 @@
                     <span>Share</span>
                 </button>
 
-                @include('partials.give-online', ['organization' => $organization])
+                @if ($scriptureEnabled || ($organization->creator_type !== \App\Enums\CreatorType::Radio && $organization->creator_type !== \App\Enums\CreatorType::EventOrganizer))
+                    @include('partials.give-online', ['organization' => $organization])
+                @endif
             </div>
 
             {{-- 2. CALM SCROLL TRANSITION TO SECONDARY CONTENT BELOW THE FOLD --}}
@@ -211,7 +204,7 @@
 
             {{-- 3. BELOW-THE-FOLD SECONDARY CONTENT: ACCORDION / DISCLOSURE PATTERN --}}
             <div class="portal-secondary-content" id="portal-secondary-content">
-                <div class="listen-accordion-stack" id="portal-cards" data-active-tab="{{ $stream->chat_enabled ? 'chat' : ($scriptureEnabled ? 'scripture' : 'about') }}">
+                <div class="listen-accordion-stack" id="portal-cards" data-active-tab="{{ $stream->chat_enabled ? 'chat' : 'about' }}">
 
                     {{-- ACCORDION ITEM 1: LIVE CHAT --}}
                     @if ($stream->chat_enabled)
@@ -275,12 +268,12 @@
 
                     {{-- ACCORDION ITEM 2: SCRIPTURE (CONTEXTUAL: ONLY CHURCH CREATOR TYPE) --}}
                     @if ($scriptureEnabled)
-                        <div class="listen-accordion-item {{ ! $stream->chat_enabled ? 'is-open' : '' }}" id="accordion-item-scripture">
+                        <div class="listen-accordion-item" id="accordion-item-scripture" hidden>
                             <button
                                 type="button"
                                 class="listen-accordion-trigger"
                                 data-accordion-tab="scripture"
-                                aria-expanded="{{ ! $stream->chat_enabled ? 'true' : 'false' }}"
+                                aria-expanded="false"
                                 aria-controls="panel-scripture"
                             >
                                 <div class="accordion-trigger-left">
@@ -377,12 +370,12 @@
                     </div>
 
                     {{-- ACCORDION ITEM 4: ABOUT --}}
-                    <div class="listen-accordion-item {{ (! $stream->chat_enabled && ! $scriptureEnabled) ? 'is-open' : '' }}" id="accordion-item-about">
+                    <div class="listen-accordion-item {{ ! $stream->chat_enabled ? 'is-open' : '' }}" id="accordion-item-about">
                         <button
                             type="button"
                             class="listen-accordion-trigger"
                             data-accordion-tab="about"
-                            aria-expanded="{{ (! $stream->chat_enabled && ! $scriptureEnabled) ? 'true' : 'false' }}"
+                            aria-expanded="{{ ! $stream->chat_enabled ? 'true' : 'false' }}"
                             aria-controls="panel-about"
                         >
                             <div class="accordion-trigger-left">
@@ -397,7 +390,7 @@
                                 </svg>
                             </div>
                         </button>
-                        <div class="listen-accordion-panel" id="panel-about" role="region" aria-label="About broadcaster" @if ($stream->chat_enabled || $scriptureEnabled) hidden @endif>
+                        <div class="listen-accordion-panel" id="panel-about" role="region" aria-label="About broadcaster" @if ($stream->chat_enabled) hidden @endif>
                             <div class="portal-card portal-about-slot" aria-label="About broadcaster">
                                 <div class="portal-about-inner">
                                     <div class="portal-about-head">
