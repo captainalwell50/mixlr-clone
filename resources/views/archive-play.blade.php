@@ -52,34 +52,36 @@
 
             <div class="portal-layout archive-play-layout max-w-4xl mx-auto px-4 pt-24 sm:pt-28 pb-20">
                 <div class="portal-below archive-play-main">
-                    <div class="flex flex-wrap items-center gap-2 mb-3">
-                        <span class="badge badge-published font-mono-numeric">Podcast</span>
-                        <span class="text-xs text-slate-400 font-mono-numeric">
-                            {{ \App\Support\LocalTime::format($recording->occurredAt(), 'M j, Y · g:i A') }}
-                        </span>
-                    </div>
-
-                    <h1 class="portal-title text-2xl sm:text-4xl font-bold tracking-tight text-white mb-2 stage-rise-delay">
-                        {{ $recording->displayTitle() }}
-                    </h1>
-
-                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 mb-6">
-                        <a href="{{ $organization->channelUrl() }}" class="flex items-center gap-2 group min-w-0 max-w-full">
-                            @if ($artwork)
-                                <img src="{{ $artwork }}" alt="" class="w-7 h-7 rounded-full object-cover border border-emerald-500/30 flex-shrink-0">
-                            @else
-                                <span class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30 flex-shrink-0">
-                                    {{ strtoupper(substr($organization->name, 0, 1)) }}
-                                </span>
-                            @endif
-                            <span class="text-sm font-semibold text-slate-200 group-hover:text-emerald-400 transition-colors truncate">
-                                {{ $organization->name }}
+                    <div class="archive-play-header">
+                        <div class="archive-play-meta flex flex-wrap items-center gap-2.5 mb-3">
+                            <span class="badge badge-published font-mono-numeric">Podcast</span>
+                            <span class="archive-play-date text-xs text-slate-400 font-mono-numeric">
+                                {{ \App\Support\LocalTime::format($recording->occurredAt(), 'M j, Y · g:i A') }}
                             </span>
-                        </a>
-                        <span class="text-slate-500 font-mono-numeric">·</span>
-                        <span class="text-xs text-slate-400 font-mono-numeric flex-shrink-0">
-                            {{ $recording->durationLabel() }}
-                        </span>
+                        </div>
+
+                        <h1 class="portal-title archive-play-title text-2xl sm:text-4xl font-bold tracking-tight text-white mb-3 stage-rise-delay">
+                            {{ $recording->displayTitle() }}
+                        </h1>
+
+                        <div class="archive-play-channel-row flex flex-wrap items-center gap-2.5 sm:gap-3 mb-6">
+                            <a href="{{ $organization->channelUrl() }}" class="archive-play-channel-link flex items-center gap-2 group min-w-0 max-w-full">
+                                @if ($artwork)
+                                    <img src="{{ $artwork }}" alt="" class="w-7 h-7 rounded-full object-cover border border-emerald-500/30 flex-shrink-0">
+                                @else
+                                    <span class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30 flex-shrink-0">
+                                        {{ strtoupper(substr($organization->name, 0, 1)) }}
+                                    </span>
+                                @endif
+                                <span class="archive-play-channel-name text-sm font-semibold text-slate-200 group-hover:text-emerald-400 transition-colors">
+                                    {{ $organization->name }}
+                                </span>
+                            </a>
+                            <span class="text-slate-500 font-mono-numeric" aria-hidden="true">·</span>
+                            <span class="archive-play-duration text-xs text-slate-400 font-mono-numeric flex-shrink-0">
+                                {{ $recording->durationLabel() }}
+                            </span>
+                        </div>
                     </div>
 
                     <div class="stage-player stage-rise-delay-2 archive-player surface-card rounded-2xl p-4 sm:p-8 border border-white/10 shadow-2xl backdrop-blur-xl">

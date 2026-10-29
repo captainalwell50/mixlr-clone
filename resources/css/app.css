@@ -2549,7 +2549,7 @@ a.stage-platform:hover {
 .listen-scroll-divider {
     width: 100%;
     max-width: 52rem;
-    margin: 1.25rem auto 1rem;
+    margin: 0.9rem auto 0.75rem;
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -2578,13 +2578,13 @@ a.stage-platform:hover {
     width: 100%;
     max-width: 52rem;
     margin: 0 auto;
-    padding: 0 1rem 3.5rem;
+    padding: 0 1rem 2.25rem;
 }
 
 .listen-accordion-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.6rem;
     width: 100%;
 }
 
@@ -3303,15 +3303,20 @@ a.stage-platform:hover {
 /* Mobile optimizations */
 @media (max-width: 767px) {
     .live-scripture-overlay {
-        left: 0;
-        right: 0;
-        max-width: none;
+        left: 16px;
+        right: 16px;
+        max-width: calc(100% - 32px);
+        box-sizing: border-box;
     }
 
     .live-scripture-card {
-        padding: 0.75rem 0.95rem;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 14px 16px;
         border-radius: 0.85rem;
-        cursor: pointer;
+        cursor: default;
     }
 
     .live-scripture-card:focus-visible {
@@ -3320,27 +3325,35 @@ a.stage-platform:hover {
     }
 
     .live-scripture-body {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
         max-height: none;
+        overflow: visible;
     }
 
     .live-scripture-text {
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        font-size: 0.82rem;
-        line-height: 1.45;
+        display: block;
+        -webkit-line-clamp: unset;
+        -webkit-box-orient: initial;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-break: normal;
+        max-width: 100%;
+        font-size: 0.86rem;
+        line-height: 1.48;
     }
 
     .live-scripture-card.is-expanded .live-scripture-text {
-        -webkit-line-clamp: none;
-        max-height: 7.5rem;
-        overflow-y: auto;
+        -webkit-line-clamp: unset;
+        max-height: none;
+        overflow: visible;
     }
 
     .live-scripture-expand-hint {
-        display: block;
+        display: none;
     }
 }
 
@@ -4599,7 +4612,8 @@ a.stage-platform:hover {
     width: 100%;
     max-width: 72rem;
     margin: 0 auto;
-    padding-top: clamp(1rem, 3vh, 2rem);
+    padding: clamp(1.5rem, 3.8vh, 2.5rem) clamp(1.25rem, 3.5vw, 2.5rem) 4.5rem !important;
+    box-sizing: border-box;
     align-items: start;
 }
 
@@ -4612,8 +4626,9 @@ a.stage-platform:hover {
 .archive-play-main {
     order: 1;
     max-width: 44rem;
-    margin: 0 auto;
+    margin: 0;
     width: 100%;
+    min-width: 0;
     box-sizing: border-box;
     text-align: left;
     align-items: stretch;
@@ -4626,14 +4641,26 @@ a.stage-platform:hover {
 .archive-play-main .portal-title {
     width: 100%;
     max-width: 100%;
+    min-width: 0;
     box-sizing: border-box;
-    font-size: clamp(1.25rem, 5.2vw, 2.25rem) !important;
-    line-height: 1.22;
+    font-size: clamp(1.3rem, 4.8vw, 2.2rem) !important;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
     overflow-wrap: break-word;
     word-break: normal;
     white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
     text-align: left;
-    margin-bottom: 0.5rem;
+    margin: 0 0 0.75rem;
+}
+
+.archive-play-channel-name {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .archive-play-channel {
@@ -13246,7 +13273,7 @@ html.dark .auth-alert-error,
 /* Secondary actions stay outside the hero. */
 .portal-secondary-actions {
     width: min(64rem, calc(100% - 2rem));
-    margin: 1.25rem auto 0;
+    margin: 0.95rem auto 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -13271,6 +13298,20 @@ html.dark .auth-alert-error,
 }
 .portal-secondary-action svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
 
+/* Archive page header sits in normal flow above the archive player stage so the
+   SoundMix wordmark/navigation never collides with the Podcast badge, date, or title. */
+.archive-play-page .portal-reference-nav {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1.5rem clamp(1.25rem, 3.5vw, 2.5rem) 0.5rem;
+    box-sizing: border-box;
+}
+
 /* Mobile is a distinct player composition, matching the phone reference. */
 @media (max-width: 767px) {
     .portal-player-screen.portal-reference-player {
@@ -13280,7 +13321,7 @@ html.dark .auth-alert-error,
         height: 100dvh;
         border-radius: 0 !important;
     }
-    .portal-reference-content { padding: .85rem .95rem .75rem !important; }
+    .portal-reference-content { padding: .85rem 16px .75rem !important; }
     .portal-reference-player .portal-backdrop-img {
         object-position: 50% 42%;
     }
@@ -13289,11 +13330,23 @@ html.dark .auth-alert-error,
             linear-gradient(180deg, rgba(2,12,22,.40) 0%, rgba(2,12,22,.03) 22%, rgba(2,12,22,.05) 48%, rgba(2,12,22,.42) 63%, rgba(2,11,20,.94) 75%, #06111b 100%);
     }
     .portal-reference-nav {
-        top: .8rem;
-        left: .9rem;
-        right: .9rem;
+        top: .85rem;
+        left: 16px;
+        right: 16px;
         grid-template-columns: 1fr auto;
         gap: .75rem;
+    }
+    .archive-play-page .portal-reference-nav {
+        position: relative;
+        top: auto;
+        left: auto;
+        right: auto;
+        width: 100%;
+        padding: 0.95rem 16px 0.35rem;
+        box-sizing: border-box;
+    }
+    .archive-play-layout {
+        padding: 0.85rem 16px 3.5rem !important;
     }
     .portal-reference-wordmark { font-size: 1.12rem; gap: .4rem; }
     .portal-reference-logo-mark { width: 1.5rem; height: 1.5rem; }
@@ -13309,8 +13362,8 @@ html.dark .auth-alert-error,
     .portal-reference-profile-btn svg { width: 1.15rem; height: 1.15rem; }
 
     .portal-reference-live-meta {
-        top: 4.4rem;
-        left: 1rem;
+        top: 4.3rem;
+        left: 16px;
         gap: .7rem;
     }
     .portal-reference-live-badge {
@@ -13323,75 +13376,120 @@ html.dark .auth-alert-error,
     .portal-reference-listeners svg { width: .85rem; height: .85rem; }
 
     .live-scripture-overlay.portal-reference-scripture {
-        left: clamp(0.75rem, 3.5vw, 1.25rem) !important;
-        right: clamp(0.75rem, 3.5vw, 1.25rem) !important;
-        top: 6.85rem !important;
-        width: auto !important;
-        max-width: none !important;
+        left: 16px !important;
+        right: 16px !important;
+        top: 6.55rem !important;
+        width: calc(100% - 32px) !important;
+        max-width: calc(100% - 32px) !important;
+        min-width: 0 !important;
         box-sizing: border-box !important;
         z-index: 8 !important;
     }
     .portal-reference-scripture .live-scripture-card {
         width: 100% !important;
         max-width: 100% !important;
+        min-width: 0 !important;
         box-sizing: border-box !important;
-        padding: .75rem .95rem .75rem !important;
+        padding: 14px 16px !important;
         border-radius: .85rem;
-        background: rgba(10,31,51,.75) !important;
-        overflow: hidden !important;
+        background: rgba(10,31,51,.78) !important;
+        overflow: visible !important;
     }
     .portal-reference-scripture .live-scripture-top {
         margin-bottom: .45rem;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: .5rem;
+        min-width: 0;
+        max-width: 100%;
     }
-    .portal-reference-scripture .live-scripture-ref { font-size: .88rem; font-weight: 700; color: #fff; }
-    .portal-reference-scripture .live-scripture-version-pill { font-size: .72rem; }
+    .portal-reference-scripture .live-scripture-kicker-wrap {
+        display: flex;
+        align-items: center;
+        gap: .45rem;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .portal-reference-scripture .live-scripture-ref {
+        font-size: .88rem;
+        font-weight: 700;
+        color: #fff;
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-break: normal;
+    }
+    .portal-reference-scripture .live-scripture-version-pill {
+        font-size: .72rem;
+        flex-shrink: 0;
+    }
+    .portal-reference-scripture .live-scripture-body {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
     .portal-reference-scripture .live-scripture-text {
+        display: block !important;
+        -webkit-line-clamp: unset !important;
+        -webkit-box-orient: initial !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
         font-size: .86rem !important;
-        line-height: 1.45 !important;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+        line-height: 1.48 !important;
         overflow-wrap: break-word !important;
         word-break: normal !important;
         white-space: normal !important;
     }
     .portal-reference-scripture .live-scripture-card[aria-expanded="true"] .live-scripture-text {
-        display: block;
-        max-height: 8.5rem;
-        overflow-y: auto;
+        display: block !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+    .portal-reference-scripture .live-scripture-expand-hint {
+        display: none !important;
     }
 
     .portal-reference-bottom {
         left: 0;
         right: 0;
         bottom: 2.85rem;
-        box-sizing: border-box;
-    }
-    .portal-reference-event-copy {
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
-        padding: 0 clamp(1rem, 4.2vw, 1.35rem) 0.85rem;
+    }
+    .portal-reference-event-copy {
+        width: calc(100% - 32px);
+        max-width: calc(100% - 32px);
+        margin: 0 auto;
+        padding: 0 0 0.85rem;
         position: relative;
         z-index: 2;
         min-width: 0;
+        box-sizing: border-box;
     }
     .portal-reference-bottom .portal-title {
         width: 100%;
         max-width: 100%;
+        min-width: 0;
         box-sizing: border-box;
-        margin-bottom: .45rem;
-        font-size: clamp(1.35rem, 5.8vw, 1.95rem);
-        line-height: 1.15;
-        letter-spacing: -.025em;
+        margin: 0 0 .45rem;
+        font-size: clamp(1.3rem, 5.2vw, 1.68rem);
+        line-height: 1.18;
+        letter-spacing: -.022em;
         overflow-wrap: break-word;
         word-break: normal;
         white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
     }
     .portal-reference-bottom .portal-channel-row {
         width: 100%;
@@ -13402,8 +13500,21 @@ html.dark .auth-alert-error,
         gap: .55rem;
     }
     .portal-reference-bottom .portal-channel-badge { width: 1.65rem; height: 1.65rem; flex-shrink: 0; }
-    .portal-reference-bottom .portal-channel-link { font-size: .92rem; min-width: 0; }
+    .portal-reference-bottom .portal-channel-link {
+        font-size: .92rem;
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
     .portal-reference-bottom .portal-description { display: none; }
+    .portal-reference-bottom .portal-scheduled-card,
+    .portal-reference-bottom .portal-ended-inline {
+        width: calc(100% - 32px);
+        max-width: calc(100% - 32px);
+        margin: 0.25rem auto 0.85rem;
+        box-sizing: border-box;
+    }
 
     .portal-reference-transport {
         position: relative;
@@ -13446,7 +13557,27 @@ html.dark .auth-alert-error,
     }
     .portal-reference-scroll-cue svg { width: .9rem; height: .9rem; }
 
-    .portal-secondary-actions { margin-top: 1.5rem; }
+    .portal-secondary-actions { margin-top: 1.15rem; }
+}
+
+@media (min-width: 420px) and (max-width: 767px) {
+    .portal-reference-content { padding-left: 18px !important; padding-right: 18px !important; }
+    .portal-reference-nav { left: 18px; right: 18px; }
+    .archive-play-page .portal-reference-nav { padding-left: 18px; padding-right: 18px; }
+    .archive-play-layout { padding-left: 18px !important; padding-right: 18px !important; }
+    .portal-reference-live-meta { left: 18px; }
+    .live-scripture-overlay.portal-reference-scripture {
+        left: 18px !important;
+        right: 18px !important;
+        width: calc(100% - 36px) !important;
+        max-width: calc(100% - 36px) !important;
+    }
+    .portal-reference-event-copy,
+    .portal-reference-bottom .portal-scheduled-card,
+    .portal-reference-bottom .portal-ended-inline {
+        width: calc(100% - 36px);
+        max-width: calc(100% - 36px);
+    }
 }
 
 /* At very short heights keep controls reachable rather than clipping the deck. */
