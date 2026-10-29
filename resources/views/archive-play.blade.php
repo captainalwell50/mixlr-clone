@@ -52,7 +52,7 @@
 
             <div class="portal-layout archive-play-layout max-w-4xl mx-auto px-4 pt-24 sm:pt-28 pb-20">
                 <div class="portal-below archive-play-main">
-                    <div class="flex items-center gap-2 mb-3">
+                    <div class="flex flex-wrap items-center gap-2 mb-3">
                         <span class="badge badge-published font-mono-numeric">Podcast</span>
                         <span class="text-xs text-slate-400 font-mono-numeric">
                             {{ \App\Support\LocalTime::format($recording->occurredAt(), 'M j, Y · g:i A') }}
@@ -63,26 +63,26 @@
                         {{ $recording->displayTitle() }}
                     </h1>
 
-                    <div class="flex items-center gap-3 mb-6">
-                        <a href="{{ $organization->channelUrl() }}" class="flex items-center gap-2 group">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 mb-6">
+                        <a href="{{ $organization->channelUrl() }}" class="flex items-center gap-2 group min-w-0 max-w-full">
                             @if ($artwork)
-                                <img src="{{ $artwork }}" alt="" class="w-7 h-7 rounded-full object-cover border border-emerald-500/30">
+                                <img src="{{ $artwork }}" alt="" class="w-7 h-7 rounded-full object-cover border border-emerald-500/30 flex-shrink-0">
                             @else
-                                <span class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30">
+                                <span class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30 flex-shrink-0">
                                     {{ strtoupper(substr($organization->name, 0, 1)) }}
                                 </span>
                             @endif
-                            <span class="text-sm font-semibold text-slate-200 group-hover:text-emerald-400 transition-colors">
+                            <span class="text-sm font-semibold text-slate-200 group-hover:text-emerald-400 transition-colors truncate">
                                 {{ $organization->name }}
                             </span>
                         </a>
                         <span class="text-slate-500 font-mono-numeric">·</span>
-                        <span class="text-xs text-slate-400 font-mono-numeric">
+                        <span class="text-xs text-slate-400 font-mono-numeric flex-shrink-0">
                             {{ $recording->durationLabel() }}
                         </span>
                     </div>
 
-                    <div class="stage-player stage-rise-delay-2 archive-player surface-card rounded-2xl p-6 sm:p-8 border border-white/10 shadow-2xl backdrop-blur-xl">
+                    <div class="stage-player stage-rise-delay-2 archive-player surface-card rounded-2xl p-4 sm:p-8 border border-white/10 shadow-2xl backdrop-blur-xl">
                         <div id="stage-wave" class="stage-wave mb-4" aria-hidden="true"></div>
 
                         <div class="archive-scrub flex items-center gap-3 mb-6" aria-label="Playback progress">
