@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Digital Library · '.config('app.name', 'Sound Mix Live'))
-@section('main_class', 'w-full')
+@section('main_class', 'console mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8')
 
 @section('content')
 <div class="digital-library-discover site-page">
@@ -51,7 +51,7 @@
         </div>
 
         @if ($teachers->isEmpty())
-            <div class="media-card p-6 text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
                 <p>No featured creators yet.</p>
             </div>
         @else
@@ -69,7 +69,7 @@
                     <div class="media-card p-3 sm:p-4 flex flex-row sm:flex-col items-center justify-between sm:justify-center sm:text-center gap-3 w-full mobile-full-card">
                         <div class="flex flex-row sm:flex-col items-center gap-3 min-w-0 max-w-full">
                             <div
-                                class="h-12 w-12 sm:h-16 sm:w-16 sm:mb-3 rounded-full art-gradient-amber flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-md shrink-0 bg-cover bg-center"
+                                class="h-12 w-12 sm:h-16 sm:w-16 sm:mb-3 rounded-full sm-art-fallback flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-md shrink-0 bg-cover bg-center"
                                 @if ($photo) style="background-image: url('{{ $photo }}')" @endif
                             >
                                 @unless ($photo)
@@ -122,7 +122,7 @@
         </div>
 
         @if ($allSeries->isEmpty())
-            <div class="media-card p-8 text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
                 <p>No published series available yet.</p>
             </div>
         @else
@@ -137,7 +137,7 @@
                     <div class="media-card p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3.5 sm:gap-4 mobile-full-card">
                         <div class="flex items-start gap-3 sm:block shrink-0">
                             <div
-                                class="h-20 w-20 sm:h-28 sm:w-28 rounded-lg art-gradient-music shrink-0 p-2.5 sm:p-3 flex flex-col justify-between text-white shadow-sm bg-cover bg-center"
+                                class="h-20 w-20 sm:h-28 sm:w-28 rounded-lg sm-art-fallback shrink-0 p-2.5 sm:p-3 flex flex-col justify-between text-white shadow-sm bg-cover bg-center"
                                 @if ($cover) style="background-image: url('{{ $cover }}')" @endif
                             >
                                 <span class="text-[9px] font-bold tracking-widest uppercase bg-black/50 backdrop-blur-sm px-1.5 py-0.5 rounded w-max">

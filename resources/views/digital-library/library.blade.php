@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'My Library · '.config('app.name', 'Sound Mix Live'))
-@section('main_class', 'w-full')
+@section('main_class', 'console mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8')
 
 @section('content')
 <div class="my-library site-page">
@@ -49,7 +49,7 @@
             <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <a
                     href="{{ route('discover') }}"
-                    style="background-color: var(--app-accent) !important; color: #ffffff !important;"
+                    
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:opacity-90 transition"
                 >
                     <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -81,7 +81,7 @@
                 @endphp
                 <div class="media-card p-4 flex flex-col sm:flex-row gap-4 mobile-full-card">
                     <div
-                        class="h-24 w-24 rounded-lg art-gradient-music shrink-0 p-3 flex flex-col justify-between text-white shadow-sm bg-cover bg-center"
+                        class="h-24 w-24 rounded-lg sm-art-fallback shrink-0 p-3 flex flex-col justify-between text-white shadow-sm bg-cover bg-center"
                         @if ($cover) style="background-image: url('{{ $cover }}')" @endif
                     >
                         <span class="text-[9px] font-bold tracking-widest uppercase bg-black/50 backdrop-blur-sm px-1.5 py-0.5 rounded w-max">

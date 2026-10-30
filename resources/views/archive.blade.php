@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Podcasts & Audio Shows · '.config('app.name', 'Sound Mix Live'))
-@section('main_class', 'w-full')
+@section('main_class', 'console mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8')
 
 @section('content')
 <div class="archive-page site-page">
@@ -52,7 +52,7 @@
         </div>
 
         @if ($channels->isEmpty())
-            <div class="media-card p-8 text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
                 <p>No publisher channels found{{ $q ? ' matching that search' : '' }}.</p>
             </div>
         @else
@@ -64,10 +64,10 @@
                         $eps = (int) $channel->podcasts_count;
                         $type = $channel->creator_type;
                         $gradientClass = match($type?->value) {
-                            'radio' => 'art-gradient-radio',
-                            'church' => 'art-gradient-church',
-                            'event_organizer' => 'art-gradient-conf',
-                            default => 'art-gradient-music',
+                            'radio' => 'sm-art-fallback',
+                            'church' => 'sm-art-fallback',
+                            'event_organizer' => 'sm-art-fallback',
+                            default => 'sm-art-fallback',
                         };
                     @endphp
                     <a href="{{ route('archive.channel', $channel) }}" class="media-card group flex flex-col rail-card-snap sm:w-auto">
@@ -84,7 +84,7 @@
                                 </span>
                             </div>
                             <div class="relative z-10 min-w-0 max-w-full">
-                                <div class="text-[11px] font-semibold text-blue-200 uppercase tracking-wider truncate-safe">
+                                <div class="text-[11px] font-semibold text-white/75 uppercase tracking-wider truncate-safe">
                                     {{ $type?->label() ?? 'PUBLISHER' }}
                                 </div>
                                 <div class="text-base font-extrabold leading-snug mt-0.5 group-hover:underline card-title-wrap">
@@ -114,7 +114,7 @@
         </div>
 
         @if ($latestEpisodes->isEmpty())
-            <div class="media-card p-8 text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
                 <p>No podcast episodes found{{ $q ? ' matching that search' : '' }}.</p>
             </div>
         @else
@@ -129,10 +129,10 @@
                         $occurred = $episode->occurredAt();
                         $dateLabel = $occurred ? $occurred->format('M j, Y') : $episode->created_at->format('M j, Y');
                     @endphp
-                    <div class="media-card p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mobile-full-card">
+                    <div class="sm-media-row p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mobile-full-card">
                         <div class="flex items-start gap-3.5 min-w-0 max-w-full">
                             <div
-                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg art-gradient-conf shrink-0 flex items-center justify-center text-white bg-cover bg-center"
+                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg sm-art-fallback shrink-0 flex items-center justify-center text-white bg-cover bg-center"
                                 @if ($art) style="background-image: url('{{ $art }}')" @endif
                             >
                                 @unless ($art)
@@ -143,12 +143,12 @@
                             </div>
                             <div class="min-w-0 max-w-full">
                                 <div class="flex items-center gap-1.5 text-xs truncate-safe">
-                                    <span class="font-semibold text-blue-600 dark:text-blue-400">
+                                    <span class="font-semibold text-[var(--app-accent)]">
                                         {{ $channel?->name ?? 'Channel' }}
                                     </span>
                                     <span class="text-[var(--app-text-muted)]">·</span>
                                     <span class="text-[var(--app-text-muted)]">
-                                        {{ $episode->source === 'assembled' ? 'Master Episode' : 'Broadcast Episode' }}
+                                        Recording
                                     </span>
                                 </div>
                                 <h3 class="text-sm font-bold text-[var(--app-text)] mt-0.5 card-title-wrap">
@@ -165,7 +165,7 @@
                                     <span>{{ $duration }}</span>
                                     <span class="hidden sm:inline">·</span>
                                     <span class="hidden sm:inline text-emerald-600 dark:text-emerald-400 font-semibold">
-                                        {{ $episode->source === 'assembled' ? 'Lossless Track' : 'HQ Audio' }}
+                                        Audio
                                     </span>
                                 </div>
                             </div>
@@ -173,8 +173,8 @@
                         <div class="w-full sm:w-auto pt-1 sm:pt-0 shrink-0">
                             <a
                                 href="{{ route('archive.play', $episode) }}"
-                                style="background-color: var(--app-accent) !important; color: #ffffff !important;"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold hover:opacity-90 transition"
+                                
+                                class="sm-action-primary w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold hover:opacity-90 transition"
                             >
                                 <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                 <span>Play Episode</span>

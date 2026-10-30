@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Discover · '.config('app.name', 'Sound Mix Live'))
-@section('main_class', 'w-full')
+@section('main_class', 'console mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8')
 
 @section('content')
 <div class="discover-page site-page">
@@ -60,7 +60,7 @@
         </div>
 
         @if ($live->isEmpty())
-            <div class="media-card p-8 text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
                 <p>No one is live right now{{ $q ? ' matching that search' : '' }}.</p>
                 <p class="text-xs mt-1">Check scheduled broadcasts below or explore on-demand podcasts.</p>
             </div>
@@ -72,10 +72,10 @@
                         $accent = $event->organization->themeColor();
                         $type = $event->organization->creator_type;
                         $gradientClass = match($type?->value) {
-                            'radio' => 'art-gradient-radio',
-                            'church' => 'art-gradient-church',
-                            'event_organizer' => 'art-gradient-conf',
-                            default => 'art-gradient-music',
+                            'radio' => 'sm-art-fallback',
+                            'church' => 'sm-art-fallback',
+                            'event_organizer' => 'sm-art-fallback',
+                            default => 'sm-art-fallback',
                         };
                         $listeners = $event->show_listener_count ? $event->activeListenerCount() : null;
                     @endphp
@@ -208,7 +208,7 @@
                     @endphp
                     <a href="{{ route('archive.channel', $show) }}" class="media-card group flex flex-col rail-card-snap sm:w-auto">
                         <div
-                            class="relative aspect-square w-full art-gradient-conf p-4 flex flex-col justify-between text-white overflow-hidden bg-cover bg-center"
+                            class="relative aspect-square w-full sm-art-fallback p-4 flex flex-col justify-between text-white overflow-hidden bg-cover bg-center"
                             @if ($art) style="background-image: url('{{ $art }}')" @endif
                         >
                             @if ($art)
@@ -223,7 +223,7 @@
                                 </span>
                             </div>
                             <div class="relative z-10 min-w-0 max-w-full">
-                                <div class="text-[11px] font-semibold text-blue-200 uppercase tracking-wider truncate-safe">{{ $show->name }}</div>
+                                <div class="text-[11px] font-semibold text-white/75 uppercase tracking-wider truncate-safe">{{ $show->name }}</div>
                                 <div class="text-base font-extrabold leading-snug mt-0.5 group-hover:underline card-title-wrap">
                                     {{ $show->tagline ?: $show->name }}
                                 </div>
@@ -261,10 +261,10 @@
                         $duration = $recording->durationLabel();
                         $dateLabel = $recording->occurredAt() ? $recording->occurredAt()->diffForHumans() : $recording->created_at->diffForHumans();
                     @endphp
-                    <div class="media-card p-3 sm:p-4 flex items-center justify-between gap-4">
+                    <div class="sm-media-row p-3 sm:p-4 flex items-center justify-between gap-4">
                         <div class="flex items-center gap-3.5 min-w-0">
                             <div
-                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg art-gradient-radio shrink-0 flex items-center justify-center text-white bg-cover bg-center"
+                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg sm-art-fallback shrink-0 flex items-center justify-center text-white bg-cover bg-center"
                                 @if ($art) style="background-image: url('{{ $art }}')" @endif
                             >
                                 @unless ($art)
@@ -282,14 +282,10 @@
                                     <span>{{ $dateLabel }}</span>
                                     <span>·</span>
                                     <span>{{ $duration }}</span>
-                                    <span>·</span>
-                                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">
-                                        {{ $recording->source === 'assembled' ? 'Master Audio' : ($recording->trim_start_seconds !== null ? 'Trimmed Archive' : 'Stereo Audio') }}
-                                    </span>
                                 </div>
                             </div>
                         </div>
-                        <a href="{{ route('archive.play', $recording) }}" style="background-color: var(--app-accent) !important; color: #ffffff !important;" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90 transition">
+                        <a href="{{ route('archive.play', $recording) }}"  class="sm-action-primary shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90 transition">
                             <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                             <span>Play</span>
                         </a>

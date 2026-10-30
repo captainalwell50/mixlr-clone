@@ -13753,3 +13753,25 @@ html.dark .auth-alert-error,
     max-width: 100%;
 }
 
+
+
+/* SoundMix consumer foundation patch — scoped; leave immersive stage untouched. */
+:is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) {
+  color:var(--app-text); min-width:0; width:100%;
+}
+:is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) section { min-width:0; }
+:is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-card { border-radius:12px; box-shadow:none; }
+:is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-card:hover {transform:none; border-color:var(--app-border-strong);}
+.sm-art-fallback {background:linear-gradient(145deg,#142b27 0%,#10201e 54%,#173d32 100%); color:#e7f7ef;}
+.sm-empty-state {padding:20px 16px; border-top:1px solid var(--app-border); border-bottom:1px solid var(--app-border); background:transparent;}
+.sm-media-row {background:var(--app-surface);border-bottom:1px solid var(--app-border);min-width:0;}
+.sm-media-row:first-child {border-top:1px solid var(--app-border);}
+.sm-media-row > * {min-width:0;}
+.sm-action-primary {background:var(--app-accent);color:#fff!important;border:1px solid transparent;}
+.sm-action-primary:hover {background:var(--app-accent-hover);}
+:is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-rail {scroll-padding-inline:4px;}
+@media(max-width:639px){
+  .sm-media-row {gap:12px;}
+  :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) h1 {overflow-wrap:break-word;}
+  .sm-empty-state {padding:16px 8px;}
+}
