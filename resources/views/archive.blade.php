@@ -18,7 +18,7 @@
                 <h1 class="text-3xl font-extrabold tracking-tight text-[var(--app-text)] sm:text-4xl">
                     Podcasts &amp; Audio Shows
                 </h1>
-                <p class="mt-2 text-sm text-[var(--app-text-muted)] max-w-xl">
+                <p class="mt-2 text-sm text-[var(--app-text-secondary)] max-w-xl">
                     Explore publisher channels, catch up on on-demand episodes, and stream original audio series across comedy, tech, culture and talk.
                 </p>
             </div>
@@ -48,11 +48,11 @@
     <section class="mb-12 sm:mb-14">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg font-bold text-[var(--app-text)] tracking-tight">Featured Shows</h2>
-            <span class="text-xs text-[var(--app-text-muted)]">Curated series</span>
+            <span class="text-xs text-[var(--app-text-secondary)]">Curated series</span>
         </div>
 
         @if ($channels->isEmpty())
-            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-secondary)]">
                 <p>No publisher channels found{{ $q ? ' matching that search' : '' }}.</p>
             </div>
         @else
@@ -63,28 +63,52 @@
                         $accent = $channel->themeColor();
                         $eps = (int) $channel->podcasts_count;
                         $type = $channel->creator_type;
-                        $gradientClass = match($type?->value) {
-                            'radio' => 'sm-art-fallback',
-                            'church' => 'sm-art-fallback',
-                            'event_organizer' => 'sm-art-fallback',
-                            default => 'sm-art-fallback',
-                        };
+                        $pubName = $channel->name ?? '';
+                        $words = array_values(array_filter(preg_split('/\s+/', trim($pubName))));
+                        $monogram = '';
+                        if (count($words) >= 2) {
+                            $monogram = mb_strtoupper(mb_substr($words[0], 0, 1) . mb_substr($words[1], 0, 1));
+                        } elseif (!empty($words[0])) {
+                            $monogram = mb_strtoupper(mb_substr($words[0], 0, 2));
+                        }
                     @endphp
                     <a href="{{ route('archive.channel', $channel) }}" class="media-card group flex flex-col rail-card-snap sm:w-auto">
                         <div
-                            class="relative aspect-square w-full {{ $art ? '' : $gradientClass }} p-4 flex flex-col justify-between text-white overflow-hidden bg-cover bg-center"
+                            class="relative aspect-square w-full sm-art-fallback p-3.5 sm:p-4 flex flex-col justify-between text-white overflow-hidden bg-cover bg-center"
                             @if ($art) style="background-image: url('{{ $art }}')" @endif
                         >
                             @if ($art)
                                 <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/40 pointer-events-none"></div>
+                            @else
+                                <!-- Fallback Monogram & SoundMix Audio Emblem -->
+                                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                    <div class="flex flex-col items-center justify-center gap-2">
+                                        <div class="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center shadow-sm">
+                                            @if ($monogram)
+                                                <span class="font-mono text-base sm:text-lg font-extrabold tracking-wider text-emerald-300">{{ $monogram }}</span>
+                                            @else
+                                                <svg class="h-6 w-6 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
+                                                    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                                                </svg>
+                                            @endif
+                                        </div>
+                                        <div class="flex items-center gap-1 text-emerald-500/40">
+                                            <span class="w-0.5 h-2 rounded-full bg-current"></span>
+                                            <span class="w-0.5 h-3.5 rounded-full bg-current"></span>
+                                            <span class="w-0.5 h-5 rounded-full bg-current"></span>
+                                            <span class="w-0.5 h-3.5 rounded-full bg-current"></span>
+                                            <span class="w-0.5 h-2 rounded-full bg-current"></span>
+                                        </div>
+                                    </div>
+                                </div>
                             @endif
                             <div class="relative z-10 flex justify-between items-start">
-                                <span class="text-[10px] font-bold tracking-widest uppercase bg-black/40 backdrop-blur-sm px-2 py-0.5 rounded w-max">
+                                <span class="text-[10px] font-bold tracking-widest uppercase bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded w-max">
                                     {{ $eps }} {{ \Illuminate\Support\Str::plural('EPISODE', $eps) }}
                                 </span>
                             </div>
                             <div class="relative z-10 min-w-0 max-w-full">
-                                <div class="text-[11px] font-semibold text-white/75 uppercase tracking-wider truncate-safe">
+                                <div class="text-[11px] font-semibold text-white/80 uppercase tracking-wider truncate-safe">
                                     {{ $type?->label() ?? 'PUBLISHER' }}
                                 </div>
                                 <div class="text-base font-extrabold leading-snug mt-0.5 group-hover:underline card-title-wrap">
@@ -94,7 +118,7 @@
                         </div>
                         <div class="p-3 min-w-0 max-w-full">
                             <h3 class="text-xs font-bold text-[var(--app-text)] truncate-safe">{{ $channel->name }}</h3>
-                            <p class="text-[11px] text-[var(--app-text-muted)] mt-0.5 truncate-safe">
+                            <p class="text-[11px] text-[var(--app-text-secondary)] mt-0.5 truncate-safe">
                                 {{ $channel->tagline ?: ($channel->city ?: 'Explore channel audio') }}
                             </p>
                         </div>
@@ -109,12 +133,12 @@
         <div class="flex items-center justify-between mb-4">
             <div>
                 <h2 class="text-lg font-bold text-[var(--app-text)] tracking-tight">Latest Episodes</h2>
-                <p class="text-xs text-[var(--app-text-muted)]">Recently released podcast episodes ready to play</p>
+                <p class="text-xs text-[var(--app-text-secondary)]">Recently released podcast episodes ready to play</p>
             </div>
         </div>
 
         @if ($latestEpisodes->isEmpty())
-            <div class="sm-empty-state text-center text-sm text-[var(--app-text-muted)]">
+            <div class="sm-empty-state text-center text-sm text-[var(--app-text-secondary)]">
                 <p>No podcast episodes found{{ $q ? ' matching that search' : '' }}.</p>
             </div>
         @else
@@ -128,17 +152,29 @@
                         $duration = $episode->durationLabel();
                         $occurred = $episode->occurredAt();
                         $dateLabel = $occurred ? $occurred->format('M j, Y') : $episode->created_at->format('M j, Y');
+                        $pubName = $channel?->name ?? '';
+                        $words = array_values(array_filter(preg_split('/\s+/', trim($pubName))));
+                        $epMonogram = '';
+                        if (count($words) >= 2) {
+                            $epMonogram = mb_strtoupper(mb_substr($words[0], 0, 1) . mb_substr($words[1], 0, 1));
+                        } elseif (!empty($words[0])) {
+                            $epMonogram = mb_strtoupper(mb_substr($words[0], 0, 2));
+                        }
                     @endphp
                     <div class="sm-media-row p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mobile-full-card">
                         <div class="flex items-start gap-3.5 min-w-0 max-w-full">
                             <div
-                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg sm-art-fallback shrink-0 flex items-center justify-center text-white bg-cover bg-center"
+                                class="h-12 w-12 sm:h-14 sm:w-14 rounded-lg sm-art-fallback shrink-0 flex items-center justify-center text-white bg-cover bg-center overflow-hidden relative"
                                 @if ($art) style="background-image: url('{{ $art }}')" @endif
                             >
                                 @unless ($art)
-                                    <svg class="h-6 w-6 sm:h-7 sm:w-7 opacity-90" fill="currentColor" viewBox="0 0 24 24">
-                                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/>
-                                    </svg>
+                                    @if ($epMonogram)
+                                        <span class="font-mono text-xs sm:text-sm font-bold text-emerald-300">{{ $epMonogram }}</span>
+                                    @else
+                                        <svg class="h-6 w-6 sm:h-7 sm:w-7 opacity-90 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
+                                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/>
+                                        </svg>
+                                    @endif
                                 @endunless
                             </div>
                             <div class="min-w-0 max-w-full">
@@ -147,7 +183,7 @@
                                         {{ $channel?->name ?? 'Channel' }}
                                     </span>
                                     <span class="text-[var(--app-text-muted)]">·</span>
-                                    <span class="text-[var(--app-text-muted)]">
+                                    <span class="text-[var(--app-text-secondary)]">
                                         Recording
                                     </span>
                                 </div>
@@ -155,11 +191,11 @@
                                     {{ $epTitle }}
                                 </h3>
                                 @if ($desc)
-                                    <p class="text-xs text-[var(--app-text-muted)] mt-1 card-desc-clamp-2">
+                                    <p class="text-xs text-[var(--app-text-secondary)] mt-1 card-desc-clamp-2">
                                         {{ $desc }}
                                     </p>
                                 @endif
-                                <div class="flex items-center gap-2 text-[11px] text-[var(--app-text-muted)] mt-2 font-mono truncate-safe">
+                                <div class="flex items-center gap-2 text-[11px] text-[var(--app-text-secondary)] mt-2 font-mono truncate-safe">
                                     <span>{{ $dateLabel }}</span>
                                     <span>·</span>
                                     <span>{{ $duration }}</span>

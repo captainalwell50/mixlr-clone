@@ -108,8 +108,8 @@ html.dark,
     --app-border-muted: #1e1e24;
     --app-border-strong: #3f3f46;
     --app-text: #f4f4f5;
-    --app-text-secondary: #a1a1aa;
-    --app-text-muted: #71717a;
+    --app-text-secondary: #cbd5e1;
+    --app-text-muted: #94a3b8;
     --app-accent: #10b981;
     --app-accent-hover: #059669;
     --app-accent-soft: rgba(16, 185, 129, 0.15);
@@ -13763,7 +13763,7 @@ html.dark .auth-alert-error,
 :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) section { min-width:0; }
 :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-card { border-radius:12px; box-shadow:none; }
 :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-card:hover {transform:none; border-color:var(--app-border-strong);}
-.sm-art-fallback {background:linear-gradient(145deg,#142b27 0%,#10201e 54%,#173d32 100%); color:#e7f7ef;}
+.sm-art-fallback {background:radial-gradient(ellipse at 50% 30%, #1a2824 0%, #11181b 60%, #0c1012 100%); border:1px solid rgba(16, 185, 129, 0.12); color:#f1f5f9;}
 .sm-empty-state {padding:20px 16px; border-top:1px solid var(--app-border); border-bottom:1px solid var(--app-border); background:transparent;}
 .sm-media-row {background:var(--app-surface);border-bottom:1px solid var(--app-border);min-width:0;}
 .sm-media-row:first-child {border-top:1px solid var(--app-border);}

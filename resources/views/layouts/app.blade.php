@@ -378,17 +378,17 @@
                     <img src="/brand/soundmix-mark.png?v=20260723d" alt="" width="24" height="24" class="opacity-80">
                     <span class="font-semibold text-[var(--app-text)]">Sound Mix Live</span>
                     <span class="text-[var(--app-border-strong)]">|</span>
-                    <span>Broadcast & Audio Experience Platform</span>
+                    <span class="text-[var(--app-text-secondary)]">Broadcast & Audio Experience Platform</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-6">
-                    <a href="{{ route('discover') }}" class="hover:text-[var(--app-text)] transition">Discover</a>
-                    <a href="{{ route('archive.index') }}" class="hover:text-[var(--app-text)] transition">Podcasts</a>
-                    <a href="{{ route('digital-library.home') }}" class="hover:text-[var(--app-text)] transition">Digital Library</a>
-                    <a href="{{ route('how-it-works') }}" class="hover:text-[var(--app-text)] transition">How it works</a>
-                    <a href="{{ route('downloads') }}" class="hover:text-[var(--app-text)] transition">Mobile Apps</a>
+                    <a href="{{ route('discover') }}" class="text-[var(--app-text-secondary)] hover:text-[var(--app-text)] transition">Discover</a>
+                    <a href="{{ route('archive.index') }}" class="text-[var(--app-text-secondary)] hover:text-[var(--app-text)] transition">Podcasts</a>
+                    <a href="{{ route('digital-library.home') }}" class="text-[var(--app-text-secondary)] hover:text-[var(--app-text)] transition">Digital Library</a>
+                    <a href="{{ route('how-it-works') }}" class="text-[var(--app-text-secondary)] hover:text-[var(--app-text)] transition">How it works</a>
+                    <a href="{{ route('downloads') }}" class="text-[var(--app-text-secondary)] hover:text-[var(--app-text)] transition">Mobile Apps</a>
                 </div>
                 <div>
-                    <span>&copy; {{ date('Y') }} SoundMix Live</span>
+                    <span class="text-[var(--app-text-secondary)]">&copy; {{ date('Y') }} SoundMix Live</span>
                 </div>
             </div>
         </footer>
