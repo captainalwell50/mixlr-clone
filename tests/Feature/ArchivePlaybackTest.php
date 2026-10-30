@@ -58,16 +58,16 @@ class ArchivePlaybackTest extends TestCase
             ->assertHeader('Accept-Ranges', 'bytes');
     }
 
-    public function test_archive_index_lists_channels_not_flat_recordings(): void
+    public function test_archive_index_lists_channels_and_latest_episodes(): void
     {
-        $recording = $this->makeRecording(['title' => 'Hidden Flat Title']);
+        $recording = $this->makeRecording(['title' => 'Featured Episode Title']);
         $org = $recording->stream->organization;
 
         $this->get(route('archive.index'))
             ->assertOk()
             ->assertSee($org->name, false)
-            ->assertSee('podcast', false)
-            ->assertDontSee('Hidden Flat Title', false);
+            ->assertSee('Featured Episode Title', false)
+            ->assertSee(route('archive.play', $recording), false);
     }
 
     public function test_archive_channel_lists_podcasts(): void

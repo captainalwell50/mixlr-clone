@@ -9024,21 +9024,22 @@ html[data-studio-theme="dark"] .mixer,
 
 /* Global Floating WhatsApp Support Widget */
 :root {
-    --support-bottom-offset: 1.25rem;
+    --support-bottom-offset: 16px;
 }
 
 .soundmix-wa-float {
     position: fixed;
-    z-index: 50;
+    z-index: 40;
     pointer-events: none;
-    right: calc(14px + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--support-bottom-offset, 1.25rem) + env(safe-area-inset-bottom, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--support-bottom-offset, 16px) + env(safe-area-inset-bottom, 0px));
     transition: bottom 200ms ease, right 200ms ease, opacity 200ms ease;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
     .soundmix-wa-float {
         right: calc(20px + env(safe-area-inset-right, 0px));
+        --support-bottom-offset: 1.25rem;
     }
 }
 
@@ -13587,3 +13588,168 @@ html.dark .auth-alert-error,
     .live-scripture-overlay.portal-reference-scripture { top: 22vh !important; }
     .portal-reference-player-core .stage-play { width: 4.2rem !important; height: 4.2rem !important; }
 }
+
+/* ==========================================================================
+   SoundMix Phase C — Consumer Discovery, Podcasts & Digital Library
+   ========================================================================== */
+
+/* Media Visual Art Gradients */
+.art-gradient-radio { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); }
+.art-gradient-music { background: linear-gradient(135deg, #064e3b 0%, #065f46 50%, #047857 100%); }
+.art-gradient-comedy { background: linear-gradient(135deg, #7c2d12 0%, #9a3412 50%, #c2410c 100%); }
+.art-gradient-church { background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #374151 100%); }
+.art-gradient-talk { background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%); }
+.art-gradient-conf { background: linear-gradient(135deg, #172554 0%, #1e40af 50%, #2563eb 100%); }
+.art-gradient-amber { background: linear-gradient(135deg, #451a03 0%, #78350f 50%, #b45309 100%); }
+
+/* Pulse animation for live indicators */
+@keyframes pulse-live {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.9); }
+}
+.animate-pulse-live {
+    animation: pulse-live 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Media Scroll Rail with Controlled Geometry */
+.media-rail {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.75rem;
+    margin-left: -0.25rem;
+    margin-right: -0.25rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+.media-rail::-webkit-scrollbar {
+    display: none;
+}
+
+/* Snap card with controlled 84vw width for clean intentional peek */
+.rail-card-snap {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    flex-shrink: 0;
+    width: 84vw;
+    max-width: 340px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+/* True Mobile Card Widths */
+.mobile-full-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+
+/* Media Card Styling */
+.media-card {
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 0.875rem;
+    overflow: hidden;
+    box-sizing: border-box;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.media-card:hover {
+    border-color: var(--app-border-strong);
+    transform: translateY(-2px);
+}
+
+.badge-live {
+    background: #ef4444;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.6875rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-shrink: 0;
+}
+
+.badge-upcoming {
+    background: rgba(100, 116, 139, 0.15);
+    color: var(--app-text-secondary);
+    font-weight: 600;
+    font-size: 0.6875rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.375rem;
+}
+
+.pill-filter {
+    padding: 0.375rem 0.875rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid var(--app-border);
+    background: var(--app-surface);
+    color: var(--app-text-secondary);
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.pill-filter:hover {
+    border-color: var(--app-border-strong);
+    color: var(--app-text);
+}
+.pill-filter.is-active {
+    background: var(--app-text);
+    color: var(--app-bg);
+    border-color: var(--app-text);
+    font-weight: 600;
+}
+
+.card-title-wrap {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.35;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.card-desc-clamp-2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.4;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.card-desc-clamp-3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.4;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.truncate-safe {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+}
+

@@ -37,6 +37,47 @@ class DiscoverTest extends TestCase
             ->assertDontSee('Unlisted Show', false);
     }
 
+    public function test_lists_upcoming_scheduled_events(): void
+    {
+        $org = Organization::query()->create(['name' => 'City Radio', 'slug' => 'city-radio', 'is_public' => true]);
+        Event::query()->create([
+            'organization_id' => $org->id,
+            'title' => 'Future Broadcast',
+            'status' => EventStatus::Scheduled,
+            'access' => EventAccess::Public,
+            'scheduled_at' => now()->addDay(),
+        ]);
+
+        $this->get(route('discover'))
+            ->assertOk()
+            ->assertSee('Future Broadcast', false)
+            ->assertSee('City Radio', false);
+    }
+
+    public function test_lists_featured_shows_and_recent_recordings(): void
+    {
+        $org = Organization::query()->create(['name' => 'Ventures Studio', 'slug' => 'ventures-studio', 'is_public' => true]);
+        $stream = \App\Models\Stream::query()->create([
+            'organization_id' => $org->id,
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'title' => 'Ventures Stream',
+            'slug' => 'ventures-stream',
+        ]);
+        $recording = \App\Models\Recording::query()->create([
+            'stream_id' => $stream->id,
+            'relative_path' => 'rec-ventures.mp3',
+            'is_public' => true,
+            'completed_at' => now(),
+            'title' => 'Founders Episode 1',
+        ]);
+
+        $this->get(route('discover'))
+            ->assertOk()
+            ->assertSee('Ventures Studio', false)
+            ->assertSee('Founders Episode 1', false)
+            ->assertSee(route('archive.play', $recording), false);
+    }
+
     public function test_search_filters_by_title(): void
     {
         $org = Organization::query()->create(['name' => 'Grace', 'slug' => 'grace-2', 'is_public' => true]);

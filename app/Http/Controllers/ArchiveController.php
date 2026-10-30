@@ -10,8 +10,10 @@ use Illuminate\View\View;
 
 class ArchiveController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = trim((string) $request->query('q', ''));
+
         $counts = Recording::query()
             ->where('recordings.is_public', true)
             ->join('streams', 'streams.id', '=', 'recordings.stream_id')
@@ -23,6 +25,7 @@ class ArchiveController extends Controller
 
         $channels = Organization::query()
             ->whereIn('id', $counts->keys())
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
             ->get()
             ->map(function (Organization $org) use ($counts) {
@@ -31,7 +34,22 @@ class ArchiveController extends Controller
                 return $org;
             });
 
-        return view('archive', compact('channels'));
+        $latestEpisodes = Recording::query()
+            ->where('recordings.is_public', true)
+            ->whereHas('stream.organization', fn ($org) => $org->where('is_public', true))
+            ->with(['stream.organization', 'event'])
+            ->orderedForArchive()
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($inner) use ($q) {
+                    $inner->where('recordings.title', 'like', '%'.$q.'%')
+                        ->orWhereHas('event', fn ($e) => $e->where('title', 'like', '%'.$q.'%'))
+                        ->orWhereHas('stream.organization', fn ($o) => $o->where('name', 'like', '%'.$q.'%'));
+                });
+            })
+            ->paginate(12)
+            ->withQueryString();
+
+        return view('archive', compact('channels', 'latestEpisodes', 'q'));
     }
 
     public function channel(Request $request, Organization $organization): View
