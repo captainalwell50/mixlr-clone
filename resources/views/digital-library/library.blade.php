@@ -49,8 +49,7 @@
             <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <a
                     href="{{ route('discover') }}"
-                    
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:opacity-90 transition"
+                    class="sm-action-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:opacity-90 transition"
                 >
                     <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                     <span>Discover Live Broadcasts</span>

@@ -7381,9 +7381,10 @@ a.mixer-btn-secondary {
 }
 
 .app-nav {
-    border-bottom: 1px solid color-mix(in srgb, var(--stage-cream) 10%, transparent);
-    background: color-mix(in srgb, var(--color-ink-elevated) 92%, transparent);
-    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--app-border);
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 
 .app-nav-inner {
@@ -13774,4 +13775,22 @@ html.dark .auth-alert-error,
   .sm-media-row {gap:12px;}
   :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) h1 {overflow-wrap:break-word;}
   .sm-empty-state {padding:16px 8px;}
+}
+@media(min-width:640px){
+  :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .media-rail {
+    display: grid !important;
+    overflow-x: visible !important;
+    scroll-snap-type: none !important;
+    padding-bottom: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  :is(.discover-page,.archive-page,.digital-library-discover,.digital-library-library) .rail-card-snap {
+    width: 100% !important;
+    max-width: none !important;
+    flex-shrink: 1 !important;
+    scroll-snap-align: none !important;
+  }
 }

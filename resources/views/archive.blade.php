@@ -173,7 +173,6 @@
                         <div class="w-full sm:w-auto pt-1 sm:pt-0 shrink-0">
                             <a
                                 href="{{ route('archive.play', $episode) }}"
-                                
                                 class="sm-action-primary w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold hover:opacity-90 transition"
                             >
                                 <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>

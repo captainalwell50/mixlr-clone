@@ -16,23 +16,23 @@
     <div>
         <!-- TOP NAVIGATION BAR -->
         <nav class="app-nav sticky top-0 z-40 border-b border-[var(--app-border)] bg-[var(--surface-glass)] backdrop-blur-md transition-colors">
-            <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+            <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:py-3 sm:px-6 lg:px-8">
                 <!-- Brand Logo -->
                 <div class="flex items-center gap-6">
                     @include('partials.brand-logo', ['compact' => true, 'onDark' => false])
 
                     <!-- Desktop Primary Navigation -->
                     <div class="hidden md:flex items-center gap-1 text-sm font-medium">
-                        <a href="{{ route('discover') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('discover') ? 'bg-emerald-500/10 text-[var(--app-accent)] font-semibold' : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text)] hover:bg-[var(--app-hover)]' }}">
+                        <a href="{{ route('discover') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('discover') ? 'text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10' : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60' }}">
                             Discover
                         </a>
-                        <a href="{{ route('archive.index') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('archive.*') ? 'bg-emerald-500/10 text-[var(--app-accent)] font-semibold' : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text)] hover:bg-[var(--app-hover)]' }}">
+                        <a href="{{ route('archive.index') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('archive.*') ? 'text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10' : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60' }}">
                             Podcasts
                         </a>
-                        <a href="{{ route('digital-library.home') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('digital-library.*') ? 'bg-emerald-500/10 text-[var(--app-accent)] font-semibold' : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text)] hover:bg-[var(--app-hover)]' }}">
+                        <a href="{{ route('digital-library.home') }}" class="px-3 py-1.5 rounded-lg transition {{ request()->routeIs('digital-library.*') ? 'text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10' : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60' }}">
                             Digital Library
                         </a>
-                        <a href="{{ route('how-it-works') }}" class="px-3 py-1.5 rounded-lg transition text-[var(--app-text-secondary)] hover:text-[var(--app-text)] hover:bg-[var(--app-hover)]">
+                        <a href="{{ route('how-it-works') }}" class="px-3 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60">
                             How it works
                         </a>
                     </div>
@@ -43,7 +43,7 @@
                     <form action="{{ route('discover') }}" method="GET" class="w-full relative" role="search">
                         <label for="consumer-search-input" class="sr-only">Search</label>
                         <div class="relative w-full">
-                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[var(--app-text-muted)]">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-zinc-500">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
                                 </svg>
@@ -54,7 +54,7 @@
                                 name="q"
                                 value="{{ request('q') }}"
                                 placeholder="Search live audio, podcasts..."
-                                class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[var(--app-input-border)] bg-[var(--app-input-bg)] text-[var(--app-text)] placeholder-[var(--app-text-muted)] transition focus:outline-none focus:border-[var(--app-accent)] focus:ring-2 focus:ring-[var(--app-accent-soft)]"
+                                class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 text-slate-900 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 transition focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                             >
                         </div>
                     </form>
@@ -62,8 +62,8 @@
 
                 <!-- Right Actions: My Library, Auth, Mobile Toggle -->
                 <div class="flex items-center gap-2 sm:gap-3">
-                    <a href="{{ route('my-library') }}" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text)] hover:bg-[var(--app-hover)] transition" title="My Library">
-                        <svg class="h-4 w-4 text-[var(--app-text-muted)]" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                    <a href="{{ route('my-library') }}" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition" title="My Library">
+                        <svg class="h-4 w-4 text-slate-400 dark:text-zinc-500" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
                         </svg>
                         <span>My Library</span>
@@ -158,11 +158,11 @@
                         </details>
                     @else
                         <div class="hidden sm:flex items-center gap-2">
-                            <a href="{{ route('login') }}" class="btn-ghost btn-compact text-xs font-semibold">
+                            <a href="{{ route('login') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition">
                                 Log in
                             </a>
                             @if (config('app.registration_enabled') && Route::has('register'))
-                                <a href="{{ route('register') }}" class="btn-primary btn-compact text-xs font-semibold shadow-sm">
+                                <a href="{{ route('register') }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 shadow-sm transition">
                                     Register
                                 </a>
                             @endif
