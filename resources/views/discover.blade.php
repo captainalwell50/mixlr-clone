@@ -135,11 +135,6 @@
                                     </span>
                                 @elseif ($event->chat_enabled)
                                     <span class="font-mono text-orange-600 dark:text-orange-400 font-semibold shrink-0">Live Chat</span>
-                                @else
-                                    <span class="font-mono text-[var(--app-accent)] font-semibold shrink-0">
-                                        <span class="sm:hidden">WebRTC HQ</span>
-                                        <span class="hidden sm:inline">HQ WebRTC Audio</span>
-                                    </span>
                                 @endif
                             </div>
                         </div>
