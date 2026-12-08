@@ -257,10 +257,10 @@
     </div>
 
     <!-- QUICK ACTIONS TOOLBAR -->
-    <div>
-        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Quick Actions</h2>
+    <div class="{{ $isLive ? 'opacity-80' : '' }}">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">{{ $isLive ? 'More' : 'Quick Actions' }}</h2>
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            @if ($studioUrl)
+            @if ($studioUrl && ! $isLive)
                 <a
                     href="{{ $canBroadcast ? $studioUrl : route('billing.plans') }}"
                     @if ($canBroadcast) target="_blank" rel="noopener noreferrer" @endif

@@ -26,8 +26,7 @@
                         class="mb-4 h-14 w-14 rounded-xl object-cover ring-1 ring-white/15">
                 @endif
 
-                <p class="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em]"
-                    style="color: var(--site-accent)">
+                <p class="site-kicker">
                     @if ($isOnAir)
                         <span class="live-dot inline-block h-1.5 w-1.5 rounded-full bg-current"></span>
                         Live now

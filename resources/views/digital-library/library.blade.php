@@ -43,28 +43,27 @@
                 Your library is still quiet.
             </h2>
             <p class="mt-2 text-sm text-[var(--app-text-muted)] max-w-md mx-auto leading-relaxed">
-                Explore SoundMix to find live broadcasts, discover original podcasts, and save recordings you want to return to.
+                Series you buy in the Digital Library show up here, ready to continue.
             </p>
 
             <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <a
                     href="{{ route('discover') }}"
-                    class="sm-action-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:opacity-90 transition"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-surface-2)] transition"
                 >
-                    <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <span>Discover Live Broadcasts</span>
+                    Discover Live Broadcasts
                 </a>
                 <a
                     href="{{ route('archive.index') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--app-surface-muted)] text-[var(--app-text)] border border-[var(--app-border)] hover:bg-[var(--app-hover)] transition"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-surface-2)] transition"
                 >
-                    <span>Browse Podcasts</span>
+                    Browse Podcasts
                 </a>
                 <a
                     href="{{ route('digital-library.home') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--app-surface-muted)] text-[var(--app-text)] border border-[var(--app-border)] hover:bg-[var(--app-hover)] transition"
+                    class="sm-action-primary inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:opacity-90 transition"
                 >
-                    <span>Explore Digital Library</span>
+                    Explore Digital Library
                 </a>
             </div>
         </section>

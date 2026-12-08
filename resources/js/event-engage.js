@@ -124,7 +124,7 @@ if (root) {
             const nowFollowing = Boolean(data.following);
             followBtn.dataset.following = nowFollowing ? '1' : '0';
             followBtn.classList.toggle('is-following', nowFollowing);
-            followBtn.textContent = nowFollowing ? 'Following' : '+ Follow';
+            followBtn.textContent = nowFollowing ? 'Following' : 'Follow';
         } catch {
             /* ignore */
         }
@@ -166,6 +166,10 @@ if (root) {
     }
 
     chatToggle?.addEventListener('click', () => {
+        const shell = document.querySelector('.portal-reference-shell');
+        if (shell) {
+            return;
+        }
         setChatOpen(!layout?.classList.contains('chat-open'));
         document.getElementById('portal-chat')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });

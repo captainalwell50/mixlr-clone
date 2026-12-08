@@ -150,7 +150,7 @@
                         </span>
                         <span>ON AIR</span>
                         <span class="text-zinc-600">·</span>
-                        <span class="text-red-200 font-mono">{{ $creatorActiveListeners }} {{ \Illuminate\Support\Str::plural('listener', $creatorActiveListeners) }}</span>
+                        <span>Return to Studio</span>
                     </a>
                 @else
                     <span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-400">

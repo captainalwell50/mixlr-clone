@@ -416,6 +416,8 @@ function setMicEnableVisible(show) {
     if (wrap) {
         wrap.hidden = !show;
     }
+    document.getElementById('studio-stage')?.classList.toggle('is-awaiting-mic', Boolean(show));
+    refreshSessionButtons();
 }
 
 /** @type {1 | 2} */
@@ -1118,7 +1120,7 @@ function refreshSessionButtons() {
                 btnStart.disabled = !broadcastAllowed;
             } else {
                 setStartButtonLabel('Go live');
-                btnStart.disabled = !broadcastAllowed;
+                btnStart.disabled = !broadcastAllowed || document.getElementById('studio-stage')?.classList.contains('is-awaiting-mic');
             }
         }
     }

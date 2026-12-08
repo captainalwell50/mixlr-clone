@@ -13,6 +13,13 @@
     $channelUrl = $channelUrl ?? ($org ? $org->channelUrl() : route('listen.stream', $stream));
     $studioReloadAt = $studioReloadAt ?? \App\Models\SiteSetting::studioReloadAt($stream->uuid);
     $channelInitial = mb_strtoupper(mb_substr(trim((string) $channelTitle), 0, 1)) ?: 'S';
+    $studioSupportUrl = \App\Support\WhatsAppSupport::url(
+        'studio',
+        null,
+        $channelTitle,
+        $openEvent?->title,
+        $openEvent?->status?->value === 'live' ? 'On Air' : ($openEvent?->status?->value === 'paused' ? 'Paused' : 'Standby'),
+    );
     $activeEventUrl = $openEvent ? route('events.show', $openEvent) : '';
 @endphp
 
@@ -36,7 +43,7 @@
 @endsection
 
 @section('content')
-    <div id="studio-stage" class="mixer {{ $stream->status === \App\Enums\StreamStatus::Live ? 'is-on-air' : ($openEvent?->status === \App\Enums\EventStatus::Paused ? 'is-paused' : '') }}" data-mobile-pane="mix" data-studio-theme="light">
+    <div id="studio-stage" class="mixer {{ $stream->status === \App\Enums\StreamStatus::Live ? 'is-on-air' : ($openEvent?->status === \App\Enums\EventStatus::Paused ? 'is-paused' : '') }}" data-mobile-pane="mix" data-phone-source="mic" data-studio-theme="light">
         <div
             id="studio-root"
             class="sr-only"
@@ -211,6 +218,12 @@
                         <span>Dashboard</span>
                     </a>
                 @endauth
+                @if ($studioSupportUrl)
+                    <a href="{{ $studioSupportUrl }}" class="studio-top-btn studio-top-support" target="_blank" rel="noopener noreferrer" title="Support">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.7 13.5L3 21l4.7-1.2A9 9 0 1 0 12 3Z"/></svg>
+                        <span>Support</span>
+                    </a>
+                @endif
                 <button type="button" class="studio-top-btn mixer-btn-refresh" id="btn-refresh-studio" title="Reload Studio to pick up updates">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M21 2v6h-6"></path>
@@ -275,6 +288,12 @@
                             <p class="mixer-hint">Allow microphone access to list your audio inputs.</p>
                         </div>
                         <button type="button" class="studio-btn studio-btn--sm studio-btn--primary" id="btn-enable-mic">Allow microphone</button>
+                    </div>
+
+                    <div class="mixer-phone-sources" aria-label="Channel beside the master">
+                        <button type="button" class="is-active" data-phone-strip="mic">Mic</button>
+                        <button type="button" data-phone-strip="aux">Input 2</button>
+                        <button type="button" data-phone-strip="playlist">Playlist</button>
                     </div>
 
                     <div class="mixer-strips" id="mixer-strips">
@@ -1131,6 +1150,17 @@
             }
             window.setInterval(checkRemoteReload, 20000);
         })();
+
+        document.querySelectorAll('[data-phone-strip]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const stage = document.getElementById('studio-stage');
+                if (!stage) return;
+                stage.dataset.phoneSource = btn.dataset.phoneStrip || 'mic';
+                document.querySelectorAll('[data-phone-strip]').forEach((other) => {
+                    other.classList.toggle('is-active', other === btn);
+                });
+            });
+        });
     </script>
 @endsection
 

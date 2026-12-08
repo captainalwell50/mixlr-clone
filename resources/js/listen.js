@@ -1388,6 +1388,36 @@ function bindStickyPlayer() {
     }
 }
 
+function bindListenChatSheet() {
+    const toggle = document.getElementById('btn-chat-toggle');
+    const shell = document.querySelector('.portal-reference-shell');
+    const chat = document.getElementById('accordion-item-chat');
+    if (!toggle || !shell || !chat) {
+        return;
+    }
+    const panel = chat.querySelector('.listen-accordion-panel');
+    const trigger = chat.querySelector('.listen-accordion-trigger');
+
+    const setOpen = (open) => {
+        shell.classList.toggle('is-chat-open', open);
+        toggle.classList.toggle('is-on', open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        chat.classList.toggle('is-open', open);
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (panel) {
+            panel.hidden = !open;
+        }
+    };
+
+    toggle.addEventListener('click', (event) => {
+        event.preventDefault();
+        setOpen(!shell.classList.contains('is-chat-open'));
+    });
+    document.getElementById('btn-chat-close')?.addEventListener('click', () => setOpen(false));
+}
+
 function bindListenAccordion() {
     const triggers = document.querySelectorAll('.listen-accordion-trigger');
     const cards = document.getElementById('portal-cards');
@@ -1444,6 +1474,7 @@ void startPlayback();
 bindInitialGalleryFromDom();
 bindScriptureListen(root);
 bindMobilePortalTabs();
+bindListenChatSheet();
 bindListenAccordion();
 bindStickyPlayer();
 const galleryUrl = root?.dataset.galleryUrl;

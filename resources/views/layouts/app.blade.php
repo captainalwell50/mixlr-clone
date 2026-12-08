@@ -39,7 +39,7 @@
                 </div>
 
                 <!-- Central Search Bar (Desktop) -->
-                <div class="hidden lg:flex flex-1 max-w-sm mx-4">
+                <div class="hidden lg:flex flex-1 max-w-sm mx-4 {{ request()->routeIs('discover') ? '!hidden' : '' }}">
                     <form action="{{ route('discover') }}" method="GET" class="w-full relative" role="search">
                         <label for="consumer-search-input" class="sr-only">Search</label>
                         <div class="relative w-full">
@@ -169,6 +169,10 @@
                         </div>
                     @endauth
 
+                    @if (\App\Support\WhatsAppSupport::isEnabled())
+                        <a href="{{ \App\Support\WhatsAppSupport::url('public', trim($__env->yieldContent('title', '')) ?: null) }}" class="md:hidden inline-flex items-center min-h-9 px-2.5 text-sm font-semibold text-[#0f172a]" target="_blank" rel="noopener noreferrer">Help</a>
+                    @endif
+
                     <!-- Mobile Drawer Toggle Button -->
                     <button
                         type="button"
@@ -216,7 +220,7 @@
             </div>
 
             <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-                <!-- Mobile Search -->
+                @unless (request()->routeIs('discover'))
                 <form action="{{ route('discover') }}" method="GET" class="w-full relative" role="search">
                     <input
                         type="search"
@@ -226,6 +230,7 @@
                         class="w-full pl-3 pr-3 py-2 text-xs rounded-lg border border-[var(--app-input-border)] bg-[var(--app-input-bg)] text-[var(--app-text)] placeholder-[var(--app-text-muted)] focus:outline-none focus:border-[var(--app-accent)]"
                     >
                 </form>
+                @endunless
 
                 <!-- Navigation Links -->
                 <div class="space-y-1">

@@ -21,6 +21,19 @@
         'ended' => 'Ended',
         default => 'Scheduled',
     };
+    $playerStatus = match (true) {
+        $isEnded => 'This broadcast has ended.',
+        $isLive => 'Connecting…',
+        $isPaused => 'Broadcast paused. The host may resume shortly.',
+        default => 'Waiting for the broadcast audio',
+    };
+    $listenSupportUrl = \App\Support\WhatsAppSupport::url(
+        'listener',
+        'Event: '.$event->title,
+        $event->organization->name,
+        $event->title,
+        $statusLabel,
+    );
     $shareUrl = route('events.show', $event);
     $scriptureEnabled = $event->organization->creator_type === \App\Enums\CreatorType::Church;
     $scriptureUrl = ($scriptureEnabled && $event->stream)
@@ -48,20 +61,22 @@
                         <header class="portal-reference-nav" aria-label="Listen navigation">
                             <a href="{{ url('/') }}" class="portal-reference-wordmark" aria-label="{{ config('app.name', 'SoundMix') }} home">
                                 @include('partials.brand-mark-svg', ['class' => 'portal-reference-logo-mark text-emerald-400'])
-                                <span class="mkt-logo-word">Sound<span class="text-emerald-400">Mix</span></span>
+                                <span class="mkt-logo-word">Sound <span class="text-emerald-400">Mix</span></span>
                             </a>
 
                             <nav class="portal-reference-nav-center" aria-label="Primary">
-                                <a href="#portal-hero-viewport" class="is-active">Listen</a>
-                                <a href="{{ route('discover') }}">Explore</a>
+                                <a href="{{ route('discover') }}">Discover</a>
                                 <a href="{{ route('archive.index') }}">Podcasts</a>
-                                <a href="{{ url('/library') }}">My Library</a>
+                                <a href="{{ route('digital-library.home') }}">Digital Library</a>
                             </nav>
 
                             <div class="portal-reference-nav-actions">
                                 <a href="{{ route('discover') }}" class="portal-reference-icon-btn" aria-label="Search">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>
                                 </a>
+                                @if ($listenSupportUrl)
+                                    <a href="{{ $listenSupportUrl }}" class="portal-reference-help" target="_blank" rel="noopener noreferrer">Help</a>
+                                @endif
                                 <a href="{{ auth()->check() ? url('/account') : route('login') }}" class="portal-reference-profile-btn" aria-label="{{ auth()->check() ? 'Account' : 'Log in' }}">
                                     @auth
                                         <span>{{ strtoupper(substr(auth()->user()->name ?? 'U', 0, 1)) }}</span>
@@ -138,7 +153,10 @@
                             </div>
                         @endif
 
+                        <div class="portal-reference-stage-space" aria-hidden="true"></div>
+
                         <div class="portal-reference-bottom">
+                            <div class="portal-session-column">
                             <div class="portal-reference-event-copy">
                                 <h1 class="portal-title">{{ $event->title }}</h1>
                                 <div class="portal-channel-row">
@@ -150,10 +168,19 @@
                                         @endif
                                     </div>
                                     <a href="{{ $event->organization->channelUrl() }}" class="portal-channel-link">{{ $event->organization->name }}</a>
+                                    @auth
+                                        <button
+                                            type="button"
+                                            id="btn-follow"
+                                            class="portal-session-follow {{ $isFollowing ? 'is-following' : '' }}"
+                                            data-follow-url="{{ route('channels.follow', $event->organization) }}"
+                                            data-unfollow-url="{{ route('channels.unfollow', $event->organization) }}"
+                                            data-following="{{ $isFollowing ? '1' : '0' }}"
+                                        >{{ $isFollowing ? 'Following' : 'Follow' }}</button>
+                                    @else
+                                        <button type="button" class="portal-session-follow" onclick="window.SoundmixAuth?.open({ reason: 'follow' })">Follow</button>
+                                    @endauth
                                 </div>
-                                @if ($event->description)
-                                    <p class="portal-description">{{ $event->description }}</p>
-                                @endif
                             </div>
 
                             @if ($isEnded)
@@ -161,89 +188,54 @@
                                     <span class="portal-ended-badge">Broadcast Ended</span>
                                     <a href="{{ $event->organization->channelUrl() }}" class="portal-ended-btn">Visit Channel Archive</a>
                                 </div>
-                            @elseif ($isScheduled)
-                                <div class="portal-scheduled-card">
-                                    <div class="portal-scheduled-badge">
-                                        <svg viewBox="0 0 24 24" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                                        <span>Upcoming Broadcast</span>
-                                    </div>
-                                    <p class="portal-scheduled-time font-mono-numeric">
-                                        {{ $event->scheduled_at ? \App\Support\LocalTime::format($event->scheduled_at, 'l, F j, Y · g:i A') : 'Date to be announced' }}
-                                    </p>
-                                    @if ($event->scheduled_at && $event->scheduled_at->isFuture())
-                                        <p class="portal-scheduled-countdown font-mono-numeric">
-                                            Starts in {{ $event->scheduled_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
-                                        </p>
-                                    @endif
-                                </div>
-                                <div class="portal-reference-transport" aria-label="Scheduled broadcast controls">
-                                    @auth
-                                        <button
-                                            type="button"
-                                            id="btn-like"
-                                            class="portal-reference-transport-btn portal-like {{ $userHearted ? 'is-on' : '' }}"
-                                            data-liked="{{ $userHearted ? '1' : '0' }}"
-                                            aria-label="Like"
-                                            title="Like event"
-                                        >
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
-                                        </button>
-                                    @else
-                                        <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like event" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
-                                        </button>
-                                    @endauth
-
-                                    <div class="portal-reference-player-core">
-                                        @include('partials.stage-player', [
-                                            'status' => 'Waiting for the broadcast to start. This page will keep trying.',
-                                            'disabled' => true,
-                                        ])
-                                    </div>
-
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More event actions" data-portal-more-toggle>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
-                                    </button>
-                                </div>
                             @else
-                                <div class="portal-reference-transport" aria-label="Live player controls">
-                                    @auth
-                                        <button
-                                            type="button"
-                                            id="btn-like"
-                                            class="portal-reference-transport-btn portal-like {{ $userHearted ? 'is-on' : '' }}"
-                                            data-liked="{{ $userHearted ? '1' : '0' }}"
-                                            aria-label="Like"
-                                            title="Like event"
-                                        >
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
-                                        </button>
-                                    @else
-                                        <button type="button" class="portal-reference-transport-btn portal-like" aria-label="Like event" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span>
-                                        </button>
-                                    @endauth
-
+                                @if ($isScheduled)
+                                    <div class="portal-scheduled-card">
+                                        <div class="portal-scheduled-badge">
+                                            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                                            <span>Upcoming Broadcast</span>
+                                        </div>
+                                        <p class="portal-scheduled-time font-mono-numeric">
+                                            {{ $event->scheduled_at ? \App\Support\LocalTime::format($event->scheduled_at, 'l, F j, Y · g:i A') : 'Date to be announced' }}
+                                        </p>
+                                        @if ($event->scheduled_at && $event->scheduled_at->isFuture())
+                                            <p class="portal-scheduled-countdown font-mono-numeric">
+                                                Starts in {{ $event->scheduled_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
+                                            </p>
+                                        @endif
+                                    </div>
+                                @endif
+                                <div class="portal-reference-transport" aria-label="Player controls">
                                     <div class="portal-reference-player-core">
                                         @include('partials.stage-player', [
-                                            'status' => $isLive
-                                                ? 'Connecting…'
-                                                : ($isPaused
-                                                    ? 'Broadcast paused — the host may resume this same event shortly.'
-                                                    : 'Waiting for the broadcast to start. This page will keep trying.'),
+                                            'status' => $playerStatus,
                                             'disabled' => ! $isLive,
                                         ])
                                     </div>
-
-                                    <button type="button" class="portal-reference-transport-btn portal-reference-more" aria-label="More event actions" data-portal-more-toggle>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>
-                                    </button>
                                 </div>
                             @endif
+
+                            <div class="portal-session-actions" aria-label="Event actions">
+                                <button type="button" id="btn-share" class="portal-session-pill" data-share-url="{{ $shareUrl }}" data-share-title="{{ $event->title }}">Share</button>
+                                @if ($event->chat_enabled)
+                                    <button type="button" id="btn-chat-toggle" class="portal-session-pill" aria-expanded="false" aria-controls="accordion-item-chat">Chat</button>
+                                @endif
+                                @auth
+                                    <button
+                                        type="button"
+                                        id="btn-like"
+                                        class="portal-session-pill portal-like {{ $userHearted ? 'is-on' : '' }}"
+                                        data-liked="{{ $userHearted ? '1' : '0' }}"
+                                        aria-label="Like"
+                                    >Like <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span></button>
+                                @else
+                                    <button type="button" class="portal-session-pill portal-like" aria-label="Like event" onclick="window.SoundmixAuth?.open({ reason: 'heart' })">Like <span id="like-count" class="portal-reference-like-count font-mono-numeric">{{ $heartCount }}</span></button>
+                                @endauth
+                                @if ($scriptureEnabled)
+                                    <a class="portal-session-pill" href="#accordion-item-scripture">Scripture</a>
+                                @endif
+                            </div>
+                            </div>
 
                             <div
                                 id="listen-root"
@@ -273,30 +265,11 @@
                 </div>
             </section>
 
-            {{-- Secondary actions intentionally live below the player so playback remains the first-screen priority. --}}
-            <div class="portal-secondary-actions" aria-label="Event actions">
-                @auth
-                    <button
-                        type="button"
-                        id="btn-follow"
-                        class="portal-secondary-action {{ $isFollowing ? 'is-following' : '' }}"
-                        data-follow-url="{{ route('channels.follow', $event->organization) }}"
-                        data-unfollow-url="{{ route('channels.unfollow', $event->organization) }}"
-                        data-following="{{ $isFollowing ? '1' : '0' }}"
-                    >{{ $isFollowing ? 'Following' : '+ Follow' }}</button>
-                @else
-                    <button type="button" class="portal-secondary-action" onclick="window.SoundmixAuth?.open({ reason: 'follow' })">+ Follow</button>
-                @endauth
-
-                <button type="button" id="btn-share" class="portal-secondary-action" data-share-url="{{ $shareUrl }}" data-share-title="{{ $event->title }}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
-                    <span>Share</span>
-                </button>
-
-                @if ($scriptureEnabled || ($event->organization->creator_type !== \App\Enums\CreatorType::Radio && $event->organization->creator_type !== \App\Enums\CreatorType::EventOrganizer))
+            @if ($scriptureEnabled || ($event->organization->creator_type !== \App\Enums\CreatorType::Radio && $event->organization->creator_type !== \App\Enums\CreatorType::EventOrganizer))
+                <div class="portal-secondary-actions" aria-label="Give">
                     @include('partials.give-online', ['organization' => $event->organization])
-                @endif
-            </div>
+                </div>
+            @endif
 
             {{-- 2. CALM SCROLL TRANSITION TO SECONDARY CONTENT BELOW THE FOLD --}}
             <div class="listen-scroll-divider" id="portal-secondary">
@@ -347,6 +320,7 @@
                                             <h2>Live Chat</h2>
                                             <p>{{ $event->organization->name }} · online now</p>
                                         </div>
+                                        <button type="button" id="btn-chat-close" class="portal-chat-close" aria-label="Close chat">Close</button>
                                     </header>
                                     <div id="chat-messages" class="wa-messages" aria-live="polite">
                                         <p class="wa-empty">Say hello — the room is listening.</p>
@@ -516,7 +490,7 @@
                                         @endif
                                         <div>
                                             <h3 class="portal-about-name">{{ $event->organization->name }}</h3>
-                                            <p class="portal-about-kicker">Live Broadcaster on SoundMix</p>
+                                            <p class="portal-about-kicker">On Sound Mix</p>
                                         </div>
                                     </div>
                                     <h4 class="portal-about-event-title">{{ $event->title }}</h4>
@@ -533,7 +507,7 @@
                                     @endif
                                     <div class="portal-about-actions">
                                         <a href="{{ $event->organization->channelUrl() }}" class="portal-about-btn">
-                                            Visit Channel Archive
+                                            Visit channel
                                         </a>
                                     </div>
                                 </div>
